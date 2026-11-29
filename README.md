@@ -83,9 +83,14 @@ A hub can finish a request without speaking: "stop" ends that way, and so does a
 command that only acts. `ask()` and `query()` then reject with
 `ThalovantNoReplyError`, and a `HubSession` keeps its link. It is a kind of
 `ThalovantTimeoutError`, so test for it first. A hub that never said it finished
-before the deadline rejects with a plain `ThalovantTimeoutError`.
+is never this error. With no speech and no failure event, the deadline rejects
+with a plain `ThalovantTimeoutError`; `ask()` still returns speech it got, or
+throws the failure the hub sent, while `query()` needs `hive.query.complete`
+for a reply.
 
 ```ts
+import { ThalovantNoReplyError } from "@thalovant/sdk";
+
 try {
   console.log((await client.ask("stop")).text);
 } catch (error) {

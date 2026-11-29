@@ -3,8 +3,8 @@
  *
  * `contracts/conformance/no-reply-vectors.json` in the Python SDK, vendored
  * here unchanged and pinned by the parity contract: handled with nothing said
- * is its own kind of timeout, and a hub that never said it finished is a plain
- * one. A `bus` case is an `ask()`, a `query` case is a `query()`.
+ * is its own kind of timeout, and a hub that never said it finished is never
+ * that. A `bus` case is an `ask()`, a `query` case is a `query()`.
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -119,6 +119,36 @@ test("a deadline after other events, with no end of turn, is a plain timeout", a
       );
     } finally { await sdk.close(); }
   }
+});
+
+test("without the end marker an ask still gives the speech or the failure it got", async () => {
+  const said = client(new Hub([{ type: "speak", data: { utterance: "hello" } }]));
+  const unmatched = client(new Hub([{ type: "ovos.intent.unmatched", data: { utterance: "blorp" } }]));
+  const unfinished = client(new Hub([{ type: "speak", data: { utterance: "hello" } }]));
+  try {
+    assert.equal((await said.ask("stop", { timeoutMs: 200 })).text, "hello");
+    await assert.rejects(unmatched.ask("stop", { timeoutMs: 200 }), ThalovantUnansweredError);
+    // A query has no such fallback: without `hive.query.complete` it times out.
+    await assert.rejects(unfinished.query("stop", { timeoutMs: 50 }), neverFinished);
+  } finally { await Promise.all([said.close(), unmatched.close(), unfinished.close()]); }
+});
+
+test("what a silent turn says about the conversation is kept for the next ask", async () => {
+  // The session keeps this client on the error, so stale state would travel.
+  const handlers = [{ skill_id: "music", activated_at: 1 }];
+  const sent: EventContext[] = [];
+  class Silent extends Hub {
+    override async emitBus(_name: string, _data: Record<string, unknown>, context: EventContext) {
+      sent.push(context);
+      this.bus("ovos.utterance.handled", {}, { ...context, session: { ...context.session, converse_handlers: handlers } });
+    }
+  }
+  const sdk = client(new Silent([]));
+  try {
+    for (let turn = 0; turn < 2; turn += 1)
+      await assert.rejects(sdk.ask("stop", { sessionId: "kitchen", timeoutMs: 200 }), ThalovantNoReplyError);
+    assert.deepEqual(sent.map(context => (context.session as Record<string, unknown>).converse_handlers), [undefined, handlers]);
+  } finally { await sdk.close(); }
 });
 
 test("another request's end of turn does not finish this ask", async () => {
