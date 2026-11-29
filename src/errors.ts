@@ -17,6 +17,19 @@ export class ThalovantTimeoutError extends ThalovantError {
     return this === ThalovantTimeoutError && Function.prototype[Symbol.hasInstance].call(ThalovantAdmissionTimeoutError, value);
   }
 }
+/**
+ * The hub finished an ask and spoke nothing.
+ *
+ * The hub did answer: a "stop", or a command that only acts, ends this way.
+ * It is raised only when the hub itself said the turn was over
+ * (`ovos.utterance.handled` for `ask()`, `hive.query.complete` for `query()`)
+ * with no speech and no failure event. A hub that never said it finished is
+ * never this error: with no speech and no failure event either, the deadline
+ * is a plain {@link ThalovantTimeoutError}. It stays a
+ * `ThalovantTimeoutError`, so code written before it keeps working, and a
+ * {@link HubSession} keeps its link on it.
+ */
+export class ThalovantNoReplyError extends ThalovantTimeoutError {}
 export class ThalovantRuntimeError extends ThalovantError {}
 
 /**

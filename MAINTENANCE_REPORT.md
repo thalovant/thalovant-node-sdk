@@ -1,5 +1,11 @@
 # Maintenance report
 
+## 2026-11-29 - An ask the hub finishes without speaking (0.13.4; Python digest `e1c20e173380`)
+
+Ported thalovant-python-sdk#119 (its `docs/no-reply-porting.md`). `ThalovantNoReplyError extends ThalovantTimeoutError` (`src/errors.ts`) replaces the plain timeout at the two places that say "did not emit a speak reply" (`src/client.ts`): `ask()` when the hub's `ovos.utterance.handled` was accepted inside the deadline, and `query()` when `hive.query.complete` ended the collection. Both already separated a deadline from an end of turn, so the words of the plain timeout did not change. `HubSession` keeps its link on the new error (`src/session.ts`). The shared vectors are vendored as `test/no-reply-vectors.json`; all six cases run in `test/no-reply-vectors.test.ts`. The parity record holds the digests of Python main (`5a17762611ba`) and of the Python branch (`e1c20e173380`, at e66960a). The conversation state a handled turn carries was already recorded in the bus listener, before the error is thrown; a test now pins it. The `docs.thalovant.com` Node SDK page is not updated by this change.
+
+Transparency Report: AI model Claude Sonnet 5.5; actions: ported the behaviour, wrote the tests, updated the docs, version and parity record; oversight: none yet, review pending.
+
 ## 2026-11-15 - A create result printed its credentials (0.13.2)
 
 Installed `@thalovant/sdk` 0.13.1 from npm and ran the connector flow against a local mock: `JSON.stringify(result)` and `util.inspect(result)` of `createClientIdentity()` printed `identity.accessKey`, `identity.password` and the raw `client.initial_identify` / `client.spec` secrets (`src/control.ts`, the object literal returned by `createClientIdentity`; only `ThalovantIdentity` itself had an inspect hook, and its `JSON.stringify` keeps the values for persistence). Fix: `withRedactedDisplay()` adds non-enumerable `toJSON`, `toString` and `util.inspect.custom` to the result (backed by `asObject()`); `beginNativeSignIn()` (`src/native-auth.ts`) hides `verifier` and `state` from inspect and `String()`. `contracts/sdk-parity.json` has the new hashes for `src/control.ts`, `src/native-auth.ts` and the test file; the parity check passes. `VERSION`/`src/version.ts` are bumped by the Auto Release workflow (0.13.2).

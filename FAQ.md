@@ -99,3 +99,7 @@ Only RFC 6749's seven codes (`invalid_request`, `unauthorized_client`, `access_d
 ## Does `console.log(result)` or `JSON.stringify(result)` of `createClientIdentity()` print the access key and password?
 
 No (0.13.2 and later). The result prints `[redacted]` for `identity`, `hub` and `client` secrets through `toJSON()`, `toString()` and `util.inspect`; use `result.asObject({ includeSecrets: true })` or `result.identity.accessKey` on purpose to read them. Earlier versions printed them.
+
+## Why does `ask("stop")` reject, when the hub did what was asked?
+
+The hub finished the request and spoke nothing, so there is no reply to return. Since 0.13.4 that is `ThalovantNoReplyError`, a kind of `ThalovantTimeoutError`: check `error instanceof ThalovantNoReplyError` before the timeout. It is raised only when the hub said the turn was over (`ovos.utterance.handled`, or `hive.query.complete` for `query()`) with no speech and no failure event. A hub that never said it finished is never this error: with no speech and no failure event, the deadline is a plain `ThalovantTimeoutError`, while `ask()` still returns speech it got or throws the failure the hub sent (`query()` needs `hive.query.complete` for a reply). A `HubSession` keeps its link on `ThalovantNoReplyError`.

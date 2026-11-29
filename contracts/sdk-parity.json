@@ -3,7 +3,7 @@
     "api-errors": {
       "implementation": {
         "src/control.ts": "7caf64037d3f38c7a7aa7cb68e808acf6961eae01dad2be85738cb0c72269002",
-        "src/errors.ts": "df41a93b52768ce30bbce89dad95eb1c2c6020d2a36c0d47e987e2495983a227",
+        "src/errors.ts": "fd4687574773f99c2e680375d436b042024e301710b57742117b29631ac4e3b4",
         "src/redact.ts": "c349ffb56bb9fb1e408689f55c05221712e4fc3d7b83b7ea89bc4d19506fc5c1"
       },
       "reason": "ThalovantApiError in src/errors.ts carries statusCode, code, detail and a non-enumerable problem, filled by apiError() in src/control.ts for every failed control-plane response, device-flow polling included; the message is unchanged. Run against the shared api-error vectors, each served by a loopback node:http peer and read back through getHub(), plus a device sign-in poll and a createClientIdentity() whose generated secrets stay redacted. Secrets the SDK sent are scrubbed from the body before it is parsed in every spelling a JSON body gives them (as sent, JSON-escaped, and with non-ASCII \\u-escaped in either case, src/redact.ts), and a device-token refusal scrubs the device code the same way; an echoed validation input is never repeated in a message, whatever its key. It also carries fields, the setting or secret names a refusal lists in the problem's fields at its top or inside an object detail (strings only, never values, empty when absent), which the error's JSON shows beside statusCode and detail. Since 0.11.0 a JSON body is scrubbed once parsed rather than in its text (redactSecretsInJson in src/redact.ts): every decoded string and key, and a number that spells a secret, so no JSON spelling can decode a secret back into problem or the message and no escape is cut in two; a body that is not JSON keeps the text pass. A secret under 8 characters is replaced only where it stands alone (no letter or digit beside it). A number in a JSON body that spells a secret is replaced in the text before parsing can round it (redactSecretsInJsonNumbers), overlapping occurrences of secrets are replaced together, and a parsed body nested deeper than 64 levels is cut there, so that neither the scrub nor JSON.stringify overflows before the error carrying its status is made. A text body is scrubbed in one pass over every secret and every JSON spelling of it, and markers are found by binary search, so a body full of them stays near-linear.",
@@ -19,7 +19,7 @@
     },
     "binary": {
       "implementation": {
-        "src/client.ts": "c565d166e87513e9e98ad0b7d2de936eecd4e15b3575831202979cbf9a688811",
+        "src/client.ts": "e7afb4fd52bf70ec39c541d9ff46d99c879457ab24b542f73857d8b6513f7316",
         "src/events.ts": "461177330c93685b07937ab2d5577ad4a29c4214690659ae877b8e2a49cbd752",
         "src/platform/browser.ts": "3feda8e53d2063092f7d09bab64cc16f60c331e872e0ea259fc423d0fe071ef7",
         "src/platform/node.ts": "858280cb4f5622c85ebbb8f2e673eac9014f5f8c21e9d21ebdbedf841c06f4b0",
@@ -41,7 +41,7 @@
     "browser-login": {
       "implementation": {
         "src/control.ts": "7caf64037d3f38c7a7aa7cb68e808acf6961eae01dad2be85738cb0c72269002",
-        "src/errors.ts": "df41a93b52768ce30bbce89dad95eb1c2c6020d2a36c0d47e987e2495983a227",
+        "src/errors.ts": "fd4687574773f99c2e680375d436b042024e301710b57742117b29631ac4e3b4",
         "src/loopback.browser.ts": "27a0f3f2afa43625c52787b237b49af6698c9e0d1c0056de2e116c9de973b1ef",
         "src/loopback.ts": "47692cdff6591a7c3ba9539dab89d11e480f080a8ed3c0e97e49b4704bca106c",
         "src/native-auth.ts": "143d692ed742fd9c1fb5716cce766f68fd949d738e26e426fcb70f13ee926ddd",
@@ -64,7 +64,7 @@
       "implementation": {
         "src/chat-apps.ts": "3028dd30586b0c3e36d28f188259238ddb62145eea097c348f82744dbbac1687",
         "src/control.ts": "7caf64037d3f38c7a7aa7cb68e808acf6961eae01dad2be85738cb0c72269002",
-        "src/errors.ts": "df41a93b52768ce30bbce89dad95eb1c2c6020d2a36c0d47e987e2495983a227"
+        "src/errors.ts": "fd4687574773f99c2e680375d436b042024e301710b57742117b29631ac4e3b4"
       },
       "reason": "ThalovantControlPlane in src/control.ts calls every owner route under /v1/bridges (listChatAppConnectors, getBridgeNetworks, listBridges, createBridge, getBridge, updateBridge with If-Match only when an etag is given, replaceBridgeToken, replaceBridgeSecrets, listBridgeChats, sendBridgeTestMessage, getBridgeAvatar as bytes and content type, deleteBridge); src/chat-apps.ts holds the snake_case models, their readers (open enumerations, documented defaults for absent optional members), the request bodies (exactly one of token and secrets, refused locally otherwise; connector, never network) and SecretValue, which prints [redacted] in every form and is read with reveal() only to build a body. ThalovantApiError.fields in src/errors.ts reads the problem's fields at its top or inside an object detail, strings only. test/chat-apps.test.ts drives each route through a scripted fetch and proves a fake token or secret never reaches the SecretValue's printed forms, the caller's options, an error the API echoed it in, or a network failure.",
       "status": "required",
@@ -79,7 +79,7 @@
     "connection-admission": {
       "implementation": {
         "src/control.ts": "7caf64037d3f38c7a7aa7cb68e808acf6961eae01dad2be85738cb0c72269002",
-        "src/errors.ts": "df41a93b52768ce30bbce89dad95eb1c2c6020d2a36c0d47e987e2495983a227"
+        "src/errors.ts": "fd4687574773f99c2e680375d436b042024e301710b57742117b29631ac4e3b4"
       },
       "reason": "waitForAdmission() follows the create's operation with GET /v1/operations/{id}, every read bounded by what is left of the wait: ready resolves, failed and timed_out reject with ThalovantAdmissionFailedError(errorCode, no status), 404 and no operation resolve at once, a 5xx is ridden out, and a 429 waits max(poll interval, the problem's retry_after_seconds, else Retry-After, else RateLimit-Reset), a timeout at once when that is more than is left. 401 and 403 pass through as the API's own error (ThalovantAuthError), an API out of reach as ThalovantApiUnreachableError, and any other refusal of the wait is ThalovantAdmissionFailedError keeping statusCode, code, detail and problem. The deadline rejects with ThalovantAdmissionTimeoutError (instanceof both ThalovantConnectionError and ThalovantTimeoutError), ending \"it may still admit it later\"; waits are re-armed on the monotonic clock. A links.self on another origin (scheme, host, port) is never fetched. Run against the shared admission vectors over a loopback node:http peer that sends the case's headers, with {api_host}/{api_port} filled in and a closed port for an unreachable API.",
       "status": "required",
@@ -96,7 +96,7 @@
     "connection-kinds": {
       "implementation": {
         "src/control.ts": "7caf64037d3f38c7a7aa7cb68e808acf6961eae01dad2be85738cb0c72269002",
-        "src/errors.ts": "df41a93b52768ce30bbce89dad95eb1c2c6020d2a36c0d47e987e2495983a227"
+        "src/errors.ts": "fd4687574773f99c2e680375d436b042024e301710b57742117b29631ac4e3b4"
       },
       "reason": "createClientIdentity(hub, { connectionType }) sends spec.connection_type and requireConnectionType() deletes (If-Match: the answer's etag) and refuses a client whose answer does not repeat it; a 422 whose detail or code, or a validation error's loc or msg (never its echoed input), names connection_type is ThalovantUnsupportedConnectionTypeError, and apiError() classes 402/403 plan_limit as ThalovantPlanError, 409 home_assistant_already_linked as ThalovantAlreadyLinkedError with clientId, and 401/423/403 'Insufficient scopes' as ThalovantAuthError, all keeping statusCode, code and detail. deleteClient() reads the etag when none is given, retries one 412 and counts 404 as deleted. Run against the shared connection-kinds vectors over a loopback node:http peer that checks method, path, body subset and If-Match of every request.",
       "status": "required",
@@ -113,7 +113,7 @@
     "connector-connections": {
       "implementation": {
         "src/control.ts": "7caf64037d3f38c7a7aa7cb68e808acf6961eae01dad2be85738cb0c72269002",
-        "src/errors.ts": "df41a93b52768ce30bbce89dad95eb1c2c6020d2a36c0d47e987e2495983a227"
+        "src/errors.ts": "fd4687574773f99c2e680375d436b042024e301710b57742117b29631ac4e3b4"
       },
       "reason": "createClientIdentity() sends the connector ids in spec.connectors for CONNECTION_TYPE_CONNECTOR (a home bridge beside home_assistant) and takes the identity from the answer's initial_identify, since the platform issues the credentials (an answer with none that is not a replay keeps the locally generated fallback). An answer to a repeated Idempotency-Key, recognised by the response header Idempotent-Replayed: true (never the intercom spelling) or a replay marker whose code is idempotent_replay, rejects with ThalovantCredentialsNotReplayedError carrying the resource without credentials and its clientId, and never returns an identity the SDK made up. BootstrapIdentityResult gains replayed, serves (devices, count, warning) and servesWarning (null when none). apiError() maps by status and code, read at the top of the problem or inside an object detail: 422 connection_type_unavailable is ThalovantConnectionTypeUnavailableError (a kind of ThalovantUnsupportedConnectionTypeError, reason), 422 connectors_invalid ThalovantConnectorsInvalidError (reason, known), the three 403 owner-only codes ThalovantOwnerOnlyBesideLinkError (linkClientId), 409 hub_scale_out_breaks_links ThalovantHubScaleOutBreaksLinksError (links), 409 idempotency_key_spent ThalovantIdempotencyKeySpentError and 422 skill_config_private_hub_only ThalovantPrivateHubOnlyError (settings); any other code is an ordinary ThalovantApiError, and ConnectionProblemCode exports the codes. Additive and safe against an API without these fields. No shared vectors: test/connector-connections.test.ts mirrors the Python cases over a loopback node:http API.",
       "status": "required",
@@ -140,7 +140,7 @@
     },
     "conversation": {
       "implementation": {
-        "src/client.ts": "c565d166e87513e9e98ad0b7d2de936eecd4e15b3575831202979cbf9a688811",
+        "src/client.ts": "e7afb4fd52bf70ec39c541d9ff46d99c879457ab24b542f73857d8b6513f7316",
         "src/events.ts": "461177330c93685b07937ab2d5577ad4a29c4214690659ae877b8e2a49cbd752"
       },
       "reason": "carryConversation() and the client's per-session memory, run against the shared conversation vectors.",
@@ -156,7 +156,7 @@
     "device-login": {
       "implementation": {
         "src/control.ts": "7caf64037d3f38c7a7aa7cb68e808acf6961eae01dad2be85738cb0c72269002",
-        "src/errors.ts": "df41a93b52768ce30bbce89dad95eb1c2c6020d2a36c0d47e987e2495983a227"
+        "src/errors.ts": "fd4687574773f99c2e680375d436b042024e301710b57742117b29631ac4e3b4"
       },
       "reason": "beginDeviceLogin() (an empty scope list left out, as in loginWithBrowser(); clientId sent as client_id when given, HOME_ASSISTANT_CLIENT_ID for Home Assistant, and left out otherwise, in both) returns a DeviceAuthorization (DeviceAuthorization.fromGrant refuses a verification URL that is not http(s), has no host or carries credentials); each pollDeviceLogin() is one POST /v1/auth/device/token that resolves with an ApiToken kept as accessToken and tokenId, or rejects with ThalovantDeviceLoginPendingError (interval lengthened by five seconds for good per device code on slow_down), ThalovantDeviceLoginExpiredError or ThalovantDeviceLoginDeniedError, every other failure through apiError() with the api-errors fields; revokeApiToken() revokes and forgets the token the SDK signed in with, a 401 on its own revoke counting as revoked and a second revoke sending nothing; every sign-in (device, password, native) resets tokenId. describeDeviceLogin(userCode) reads GET /v1/auth/device/codes/{userCode} into a DeviceLoginRequest whose clientVerified is true only with a clientId. A 2xx token answer that is not a JSON object is an error with no status. Neither the device code nor the token is printed by an error (a refused poll scrubs the device code from the message and from problem), console.log or util.inspect. Run against the shared device-login vectors, each served in order by a loopback node:http peer that checks every request (body, Authorization) and read back through the public control plane. loginWithBrowser() runs on a private deviceLogin() that interactiveLogin() shares; only interactiveLogin() passes it an AbortSignal, which pollDeviceToken() honours between polls and in its requests. loginWithBrowser()'s options, defaults, prints and errors are unchanged, as the device-login vectors show. A refused poll's problem (pending, denied, expired) is scrubbed of the device code once decoded, while the answer's kind is read from the body as sent. With interactiveLogin()'s signal, the authorize request and every poll (request and body) end on a cancel even when fetch ignores the signal, and a cancelled sign-in keeps no token that answers late.",
       "status": "required",
@@ -172,15 +172,15 @@
     },
     "home-link": {
       "implementation": {
-        "src/client.ts": "c565d166e87513e9e98ad0b7d2de936eecd4e15b3575831202979cbf9a688811",
-        "src/errors.ts": "df41a93b52768ce30bbce89dad95eb1c2c6020d2a36c0d47e987e2495983a227",
+        "src/client.ts": "e7afb4fd52bf70ec39c541d9ff46d99c879457ab24b542f73857d8b6513f7316",
+        "src/errors.ts": "fd4687574773f99c2e680375d436b042024e301710b57742117b29631ac4e3b4",
         "src/events.ts": "461177330c93685b07937ab2d5577ad4a29c4214690659ae877b8e2a49cbd752",
         "src/home.ts": "8a83815a8ae578658908ff8c18edddc973bf20bd1428db3569a7ebbb32e0d308",
         "src/link-keeping.ts": "466a3be7135437eeac402b7966da488fed753c01fd6da8ec969384ba605ac100",
         "src/noise-store.ts": "03fefa0f4a6bd96d2b8d6267e1484a0705ba4f4f5cdf4eecae08355e64f9a447",
         "src/noise.ts": "859754e8db0a40f932d146eca48ec7e5f52f8444847f5b8396291473fda9fc26",
         "src/rich.ts": "79fbed3f733dfef47825ca5f376934de67ad7249a821bcd001db269303f37b8e",
-        "src/session.ts": "0169e76d3c1030a76b56e4700c046dbabfa8301d379a0da9e78e7bda67f5edad",
+        "src/session.ts": "9143451c72249360fa8eab6b61fb7a441889ae2aa46da018340a4d66ce0b46ab",
         "src/transport-core.ts": "46689882ef2536e4896cf30764dfb8c4c5361ebf7e618ab72d40d7deb397cca8",
         "src/transport-mqtt.ts": "3ed2a66626af3ffe7ff27d154a4d1ab5d203f78fa94cf362f6227471ac7166db"
       },
@@ -221,7 +221,7 @@
     "intercom": {
       "implementation": {
         "src/control.ts": "7caf64037d3f38c7a7aa7cb68e808acf6961eae01dad2be85738cb0c72269002",
-        "src/errors.ts": "df41a93b52768ce30bbce89dad95eb1c2c6020d2a36c0d47e987e2495983a227",
+        "src/errors.ts": "fd4687574773f99c2e680375d436b042024e301710b57742117b29631ac4e3b4",
         "src/intercom.ts": "519dccf3ad4181748c6363eb26710b60585c2a917d217181f961fe421e1f5cbc"
       },
       "reason": "ThalovantControlPlane in src/control.ts calls every route under /v1/hubs/{hub_id}/intercom (announce with the text trimmed to 1-280 characters counted as code points and free of control characters, targets of exactly one of all, speakers (at most 50), rooms or groups, priority normal or urgent, repeat 1-10 times at 5-120 seconds for urgent only, an Idempotency-Key only when the caller gives one, and an optional wait that validates waitTimeoutMs (finite, not negative) and pollIntervalMs (finite, above zero) before the POST, sleeps abortably on the caller's signal, bounds each status read by the time left, starts no read once the deadline passed during the sleep, and returns the latest answer on timeout, while a poll that fails after the POST rejects and the idempotency key is the retry; the polls use intercom:read, which intercom:send implies, and each read is raced against the deadline so a fetch that ignores abort cannot hold it; target lists are arrays of names and a bare string is refused; do-not-disturb enabled must be a real boolean; getAnnouncement; listAnnouncements with limit and cursor; listIntercomSpeakers; updateIntercomSpeaker sending only the fields present, with room null clearing it; getIntercomSettings; setIntercomSettings), the hub, speaker and announcement ids percent-escaped as one path segment and blank ids refused locally; src/intercom.ts holds the snake_case models and readers (open enumerations for announcement and delivery status and unavailable_reason) and the request builders; src/errors.ts has ThalovantIntercomDisabledError (intercom_disabled), ThalovantHubUnreachableError (502 hub_unreachable) and ThalovantRateLimitedError (429) as kinds of their own. Named announce and *Intercom*, never a bare intercom: the mesh already has an intercom frame. test/intercom.test.ts drives each route through a real loopback HTTP server and proves the wire shape, the validation, the escaping, the polling (deadline, abort, a stalled read, a failed poll) and the error kinds. Amendment 2 (client-side security review, contract section J): cancelAnnouncement (POST .../announcements/{id}/cancel, no body, intercom:send) resolves with the announcement, status cancelled, and an optional hub_confirmed that is a real boolean or absent (false when the hub could not confirm); a 409 not_cancellable is ThalovantNotCancellableError; the announcement status type gains cancelled; ThalovantHubUnreachableError.announcementId reads announcement_id from the problem (top or inside an object detail); the hub, speaker and announcement ids are refused locally, before any request, when empty or blank, a dot segment (. or ..), or holding /, ?, #, a backslash or a control character (intercomId), and are otherwise percent-encoded as one path segment; this SDK sets no request timeout, so the docs tell callers to give announce an AbortSignal of at least 20 seconds; README, QUICK_FACTS and FAQ use a fresh crypto.randomUUID() idempotency key per announcement and say that the same key replays the stored result (Idempotency-Replayed: true) and never re-sends, that a replayed failed announcement stays failed, that a deliberate second send needs a new key and that after a 502 hub_unreachable the announcement (announcementId) is read first, and the wording says intercom does not record or store speech instead of nothing listens and names the real controls (platform kill switch, per-hub switch, cancel, voice acknowledgement); test/intercom.test.ts proves each of these, with doc guards against constant keys and over-promising phrases. The final API (platform security review): the scope intercom:urgent in addition to intercom:send for an urgent announcement; speakers carry kind, can_play (default true, only an explicit false is false) and policy_synced, the speaker list carries policy_synced and unavailable_reason (which may be platform), a delivery its detail code, and an announcement replayed (the Idempotency-Replayed: true response header, kept after wait); the speaker update accepts only receive, room, groups and dnd (an unknown key, also inside dnd and quiet_hours, is refused); typed errors and the IntercomProblemCode constants in src/errors.ts for urgent_scope_required, intercom_urgent_busy (scope), skill_not_installed, not_a_speaker (kind, notSpeakers), reserved_name, hub_locked, impersonation_not_allowed, too_many_targets (matched), intercom_unavailable (reason), intercom_disabled_platform, intercom_not_configured, managed_client (refusedClientRefs), not_cancellable (announcementStatus) and hub_unreachable (announcementId), chosen by code whatever the status; one text rule checked before any request and never echoed (NFC, trimmed as the API trims, 1-280 code points, no < or >, no Unicode category Cc, Cf, Cs, Co, Zl or Zp except the zero-width joiner and non-joiner); quiet hours that are on need a valid IANA timezone (at most 64 characters, in the database's own case) and start !== end; target lists of at most 50 names of 1-64 characters; lang a language tag; the idempotency key at most 128 printable ASCII characters. The docs say delivered is not heard and the platform switch ships off.",
@@ -248,9 +248,9 @@
     },
     "link-carriers": {
       "implementation": {
-        "src/errors.ts": "df41a93b52768ce30bbce89dad95eb1c2c6020d2a36c0d47e987e2495983a227",
+        "src/errors.ts": "fd4687574773f99c2e680375d436b042024e301710b57742117b29631ac4e3b4",
         "src/noise-store.ts": "03fefa0f4a6bd96d2b8d6267e1484a0705ba4f4f5cdf4eecae08355e64f9a447",
-        "src/session.ts": "0169e76d3c1030a76b56e4700c046dbabfa8301d379a0da9e78e7bda67f5edad",
+        "src/session.ts": "9143451c72249360fa8eab6b61fb7a441889ae2aa46da018340a4d66ce0b46ab",
         "src/transport-core.ts": "46689882ef2536e4896cf30764dfb8c4c5361ebf7e618ab72d40d7deb397cca8",
         "src/transport-mqtt.ts": "3ed2a66626af3ffe7ff27d154a4d1ab5d203f78fa94cf362f6227471ac7166db"
       },
@@ -287,7 +287,7 @@
     },
     "mesh": {
       "implementation": {
-        "src/client.ts": "c565d166e87513e9e98ad0b7d2de936eecd4e15b3575831202979cbf9a688811",
+        "src/client.ts": "e7afb4fd52bf70ec39c541d9ff46d99c879457ab24b542f73857d8b6513f7316",
         "src/events.ts": "461177330c93685b07937ab2d5577ad4a29c4214690659ae877b8e2a49cbd752",
         "src/transport-core.ts": "46689882ef2536e4896cf30764dfb8c4c5361ebf7e618ab72d40d7deb397cca8"
       },
@@ -303,23 +303,27 @@
     },
     "refusal": {
       "implementation": {
-        "src/client.ts": "c565d166e87513e9e98ad0b7d2de936eecd4e15b3575831202979cbf9a688811",
-        "src/errors.ts": "df41a93b52768ce30bbce89dad95eb1c2c6020d2a36c0d47e987e2495983a227",
-        "src/refusal.ts": "b691a17793e8e837e59fb7301f0dad20797e297e9104e59b80be4b5b08aca235"
+        "src/client.ts": "e7afb4fd52bf70ec39c541d9ff46d99c879457ab24b542f73857d8b6513f7316",
+        "src/errors.ts": "fd4687574773f99c2e680375d436b042024e301710b57742117b29631ac4e3b4",
+        "src/refusal.ts": "b691a17793e8e837e59fb7301f0dad20797e297e9104e59b80be4b5b08aca235",
+        "src/session.ts": "9143451c72249360fa8eab6b61fb7a441889ae2aa46da018340a4d66ce0b46ab"
       },
-      "reason": "refusalBelongsToAsk() and failureError() in src/refusal.ts, used by ask() in client.ts, which counts asks, queries and fire-and-forget utterances inside the shared grace window -- recorded once connected and immediately before the publish, and kept when the publish rejects. Both helpers are exported so thalovant-mcp can run the same vectors against the version it resolves. Run against the shared refusal vectors plus five end-to-end asks over a fake transport.",
+      "reason": "refusalBelongsToAsk() and failureError() in src/refusal.ts, used by ask() in client.ts, which counts asks, queries and fire-and-forget utterances inside the shared grace window -- recorded once connected and immediately before the publish, and kept when the publish rejects. Both helpers are exported so thalovant-mcp can run the same vectors against the version it resolves. Run against the shared refusal vectors plus five end-to-end asks over a fake transport. An ask or query the hub finishes without speaking rejects with ThalovantNoReplyError, a ThalovantTimeoutError raised only on the hub's own end of turn (with no speech, no failure event and no end of turn the deadline is a plain timeout), and HubSession keeps its link on it; the handled turn's conversation state is recorded in the listener, before the error; run against the shared no-reply vectors.",
       "status": "required",
       "tests": {
+        "test/no-reply-vectors.json": "53f9c5e7cf23799acc13abe301175b9dfb8930de864f05827e2c3ff4dd2bb68d",
+        "test/no-reply-vectors.test.ts": "13ab971d825352a088d846d18e812667c57e04edc61f13ecae0187a4dd8d09f8",
         "test/refusal-vectors.json": "6b0f4128f1cc9fd8a54944410ce93c6515bac6cde9257284e313a4fea825bfcb",
         "test/refusal-vectors.test.ts": "ade5ad2e1ed4243cea0c1653a944078965a150c87edcdd8f21cc268699371df7"
       },
       "vectors": {
+        "no-reply-vectors.json": "test/no-reply-vectors.json",
         "refusal-vectors.json": "test/refusal-vectors.json"
       }
     },
     "runtime": {
       "implementation": {
-        "src/client.ts": "c565d166e87513e9e98ad0b7d2de936eecd4e15b3575831202979cbf9a688811",
+        "src/client.ts": "e7afb4fd52bf70ec39c541d9ff46d99c879457ab24b542f73857d8b6513f7316",
         "src/events.ts": "461177330c93685b07937ab2d5577ad4a29c4214690659ae877b8e2a49cbd752",
         "src/noise.ts": "859754e8db0a40f932d146eca48ec7e5f52f8444847f5b8396291473fda9fc26",
         "src/transport-core.ts": "46689882ef2536e4896cf30764dfb8c4c5361ebf7e618ab72d40d7deb397cca8"
@@ -340,14 +344,14 @@
     "session": {
       "implementation": {
         "src/link-keeping.ts": "466a3be7135437eeac402b7966da488fed753c01fd6da8ec969384ba605ac100",
-        "src/session.ts": "0169e76d3c1030a76b56e4700c046dbabfa8301d379a0da9e78e7bda67f5edad"
+        "src/session.ts": "9143451c72249360fa8eab6b61fb7a441889ae2aa46da018340a4d66ce0b46ab"
       },
       "reason": "Applicable public behavior is implemented and exercised by the named regression suites and shared fixtures. The connected-client factory owns failed connection cleanup; Python performs that dial internally and retains failed retirement before replacement. HubSession.run() keeps the link by the policy (HubSessionPolicy, now defined in src/link-keeping.ts beside LinkSupervisor, whose decisions run() follows: probe cadence, retry ladder, a settle window that reads a close right after the handshake as a refusal, refusalGraceSeconds before ThalovantHubRefusedError, and a stop at once on ThalovantHubKeyChangedError), exercised in test/home-link.test.ts and test/link-keeping-vectors.test.ts.",
       "status": "required",
       "tests": {
         "test/home-link.test.ts": "a976739d16bffac8611f2bfbefc243ddb0da68662e94cdc4f8e8a956ab0eebae",
         "test/link-keeping-vectors.test.ts": "2d53e5a17c886c786a45a6a611f47734bd67b7d7c4bee56f1e8f592ab575c0fd",
-        "test/session.test.ts": "c5c7b84ec471163f5079bc2dfee231a610a8cc434f68f8aa370cbfe9cd122a67"
+        "test/session.test.ts": "d1d5ae8e76469dc534233859de5de37ce92f308d050646d3551f5a06279ee56b"
       }
     }
   },
@@ -382,7 +386,8 @@
     "a0722fec2c5404d1b822e17b9da787370ad7630026c85c25d02f10dc66e8d003",
     "8687c8429e2827ce098a22bfcdeee6545b8bfdf4a18d2ff4c1371eeb477b487c",
     "45c675d3175249f07bc73589f88f049c8dbec34f0064515c8b176d5ef03c89fd",
-    "5a17762611ba15c973d9561fafae4136ee77dbde90be8997a190074164965975"
+    "5a17762611ba15c973d9561fafae4136ee77dbde90be8997a190074164965975",
+    "e1c20e173380b840e8f581b8d0e0abe001587e657086021020889de30d8edb5f"
   ],
   "schema_version": 1
 }

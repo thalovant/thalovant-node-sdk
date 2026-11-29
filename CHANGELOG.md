@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.13.4 — Unreleased
+
+An ask the hub finishes without speaking, which is how "stop" ends, has an error of its own. Ports thalovant-python-sdk#119 (its `docs/no-reply-porting.md`; Python 0.14.1).
+
+- `ThalovantNoReplyError` (a `ThalovantTimeoutError`, so existing handlers keep working): `ask()` rejects with it when the hub marked the request handled (`ovos.utterance.handled`) with no speech and no failure event, and `query()` when the query completed (`hive.query.complete`) that way. The messages are unchanged.
+- `HubSession` keeps its link on it, as on a refusal. Before, every such ask closed the hub connection and the next call built another, and whatever the hub sent in between was lost.
+- A hub that never says it finished is never "no reply". With no speech and no failure event, the deadline is still a plain `ThalovantTimeoutError` ("Hub did not finish handling the utterance within Nms." / "Hub did not finish the query within Nms."), and a plain timeout still drops the link. As before, `ask()` without the end marker returns the speech it got or throws the failure the hub sent, and `query()` without `hive.query.complete` times out even after speech.
+- Shared cases: `test/no-reply-vectors.json`, vendored from the Python SDK and run by `test/no-reply-vectors.test.ts`; part of the `refusal` parity capability.
+
 ## 0.13.2 — Unreleased
 
 A create result no longer prints its credentials. Found by installing 0.13.1 from npm: `JSON.stringify(result)` and `console.log(result)` of `createClientIdentity()` printed the access key and password (the result is a plain object, so `identity`, `hub` and `client` were serialized as they are), although `asObject()` redacts. No exported signature changes.

@@ -3,16 +3,28 @@
 | Fact | Value |
 | :--- | :--- |
 | Package | `@thalovant/sdk` (npm) |
-| Version | 0.13.0 (`package.json`, `src/version.ts` `SDK_VERSION`) |
+| Version | 0.13.4 (`package.json`, `src/version.ts` `SDK_VERSION`) |
 | Licence | MIT |
 | Runtime | Node.js 20 or newer; browsers through the package's `browser` map (`platform/node.js`, `loopback.js` and `transport-mqtt.js` swapped for their browser twins) |
 | Entry point | `dist/src/index.js` (ESM), types `dist/src/index.d.ts` |
 | Source of the entry point | `src/index.ts` |
 | Tests | `npm test` (builds with `tsc`, then `node --test dist/test/*.test.js`) |
 | Package check | `npm pack --dry-run` |
-| Parity contract | `contracts/sdk-parity.json`, checked by the `SDK parity` workflow; reference digests `57c7e71f6456` (current) and `6dfb3bb31ac7` (candidate, Python #113 at 39e31d8) |
+| Parity contract | `contracts/sdk-parity.json`, checked by the `SDK parity` workflow; reference digests `5a17762611ba` (current) and `e1c20e173380` (candidate, Python #119 at e66960a) |
 | Conformance record | `contracts/conformance-results.json`, written by `npm run record-conformance` |
 | Release | merge to `main`; `.github/workflows/auto-release.yml` publishes the version in `package.json` when no tag has it |
+
+## An ask that ends with nothing said (0.13.4)
+
+| The hub, before the deadline | `ask()` / `query()` rejects with | `HubSession` link |
+| :--- | :--- | :--- |
+| finished (`ovos.utterance.handled` / `hive.query.complete`), no speech, no failure event | `ThalovantNoReplyError` (extends `ThalovantTimeoutError`) | kept |
+| `ask()`: never said it finished, no speech, no failure event | `ThalovantTimeoutError` | dropped |
+| `query()`: no `hive.query.complete` and no hard failure event (speech or an unmatched intent included) | `ThalovantTimeoutError` | dropped (`HubSession` has no `query()`) |
+
+Without the end marker, `ask()` still returns the speech it got, or throws the failure the hub sent.
+
+Source: `src/client.ts`, `src/errors.ts`, `src/session.ts`. Shared cases: `test/no-reply-vectors.json`, run by `test/no-reply-vectors.test.ts`.
 
 ## Sign-in surface (0.11.0)
 

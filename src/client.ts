@@ -14,6 +14,7 @@ import {
 import { failureError, refusalBelongsToAsk, UNTRACKED_UTTERANCE_GRACE_MS } from "./refusal.js";
 import {
   ThalovantConnectionError,
+  ThalovantNoReplyError,
   ThalovantRuntimeError,
   ThalovantTimeoutError,
   ThalovantUnsupportedProtocolError,
@@ -798,7 +799,10 @@ export class ThalovantClient {
         throw failureError(effectiveFailure);
       }
       if (fragments.length === 0) {
-        if (handled) throw new ThalovantTimeoutError(`Hub handled the utterance but did not emit a speak reply within ${timeoutMs}ms.`);
+        // `handled` is set only by the hub's own end of turn, accepted inside
+        // the deadline. The deadline ends the collection too, and that is a
+        // hub that never said it finished.
+        if (handled) throw new ThalovantNoReplyError(`Hub handled the utterance but did not emit a speak reply within ${timeoutMs}ms.`);
         throw timeoutError();
       }
       const replyText = fragments.join(" ");
@@ -987,7 +991,10 @@ export class ThalovantClient {
         throw new ThalovantRuntimeError(failureEvent.text || `Hub reported ${failureEvent.name}.`);
       }
       if (fragments.length === 0) {
-        throw new ThalovantTimeoutError(`Hub finished the query but did not emit a speak reply.`);
+        // Only `hive.query.complete` leads here: the other end of the
+        // collection is a failure event, thrown above, and the deadline rejects
+        // `done` with the plain timeout.
+        throw new ThalovantNoReplyError(`Hub finished the query but did not emit a speak reply.`);
       }
       const replyText = fragments.join(" ");
       const claimMetadata = () => replyClaimMetadata({ events, handled: !failureEvent, ok: !failureEvent, failureEvent });
