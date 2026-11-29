@@ -4,7 +4,9 @@ import {
   HubSession,
   HubSessionPolicy,
   OriginPreference,
+  ThalovantNoReplyError,
   ThalovantSubscription,
+  ThalovantTimeoutError,
   type HubSessionClient,
 } from "../src/index.js";
 function client() {
@@ -81,6 +83,24 @@ test("ambiguous Ask and Emit failures are not replayed; subscriptions survive th
   };
   await assert.rejects(session.emit("action"));
   assert.equal(attempts, 2);
+  await session.close();
+});
+test("an ask handled with nothing to say keeps the link; a plain timeout drops it", async () => {
+  // "Stop" ends this way. Dropped, every stop cost a reconnect, and whatever
+  // the hub sent in between was lost.
+  const live = client();
+  let attempts = 0;
+  let outcome: Error = new ThalovantNoReplyError("Hub finished the query but did not emit a speak reply.");
+  live.value.ask = async () => { throw outcome; };
+  const session = new HubSession(async () => { attempts++; return live.value; }, { warm: false });
+  for (let turn = 0; turn < 2; turn++)
+    await assert.rejects(session.ask("stop"), ThalovantTimeoutError);
+  assert.equal(session.held, true);
+  assert.deepEqual([attempts, live.state.closed], [1, 0]);
+  outcome = new ThalovantTimeoutError("Hub did not finish the query within 1ms.");
+  await assert.rejects(session.ask("stop"), ThalovantTimeoutError);
+  assert.equal(session.held, false);
+  assert.deepEqual([attempts, live.state.closed], [1, 1]);
   await session.close();
 });
 test("close cannot interrupt an admitted call or permit another warm", async () => {

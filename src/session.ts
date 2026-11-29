@@ -8,6 +8,7 @@ import {
   ThalovantConnectionError,
   ThalovantHubKeyChangedError,
   ThalovantHubRefusedError,
+  ThalovantNoReplyError,
   ThalovantRuntimeError,
 } from "./errors.js";
 import {
@@ -305,7 +306,9 @@ export class HubSession {
       try {
         return await fn(client);
       } catch (error) {
-        if (!(error instanceof ThalovantRuntimeError)) await this.drop();
+        // A refusal, or a request handled with nothing to say: either one is
+        // the hub answering, which proves a live, authenticated session.
+        if (!(error instanceof ThalovantRuntimeError || error instanceof ThalovantNoReplyError)) await this.drop();
         throw error;
       }
     });

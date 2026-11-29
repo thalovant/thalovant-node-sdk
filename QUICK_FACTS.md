@@ -3,7 +3,7 @@
 | Fact | Value |
 | :--- | :--- |
 | Package | `@thalovant/sdk` (npm) |
-| Version | 0.13.0 (`package.json`, `src/version.ts` `SDK_VERSION`) |
+| Version | 0.13.4 (`package.json`, `src/version.ts` `SDK_VERSION`) |
 | Licence | MIT |
 | Runtime | Node.js 20 or newer; browsers through the package's `browser` map (`platform/node.js`, `loopback.js` and `transport-mqtt.js` swapped for their browser twins) |
 | Entry point | `dist/src/index.js` (ESM), types `dist/src/index.d.ts` |
@@ -13,6 +13,15 @@
 | Parity contract | `contracts/sdk-parity.json`, checked by the `SDK parity` workflow; reference digests `57c7e71f6456` (current) and `6dfb3bb31ac7` (candidate, Python #113 at 39e31d8) |
 | Conformance record | `contracts/conformance-results.json`, written by `npm run record-conformance` |
 | Release | merge to `main`; `.github/workflows/auto-release.yml` publishes the version in `package.json` when no tag has it |
+
+## An ask that ends with nothing said (0.13.4)
+
+| The hub, before the deadline | `ask()` / `query()` rejects with | `HubSession` link |
+| :--- | :--- | :--- |
+| finished (`ovos.utterance.handled` / `hive.query.complete`), no speech, no intent failure | `ThalovantNoReplyError` (extends `ThalovantTimeoutError`) | kept |
+| never said it finished | `ThalovantTimeoutError` | dropped |
+
+Source: `src/client.ts`, `src/errors.ts`, `src/session.ts`. Shared cases: `test/no-reply-vectors.json`, run by `test/no-reply-vectors.test.ts`.
 
 ## Sign-in surface (0.11.0)
 

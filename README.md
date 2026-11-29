@@ -77,6 +77,23 @@ identity and never log it. `JSON.stringify(result)`, `console.log(result)` and `
 the redacted view. The `selectedEndpoint` it reports is the URL as the
 API returned it, so do not log an endpoint that embeds credentials.
 
+## A hub that says nothing
+
+A hub can finish a request without speaking: "stop" ends that way, and so does a
+command that only acts. `ask()` and `query()` then reject with
+`ThalovantNoReplyError`, and a `HubSession` keeps its link. It is a kind of
+`ThalovantTimeoutError`, so test for it first. A hub that never said it finished
+before the deadline rejects with a plain `ThalovantTimeoutError`.
+
+```ts
+try {
+  console.log((await client.ask("stop")).text);
+} catch (error) {
+  if (!(error instanceof ThalovantNoReplyError)) throw error;
+  // Done; there is nothing to say.
+}
+```
+
 ## Sign in
 
 ```ts
