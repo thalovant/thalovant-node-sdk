@@ -1,13 +1,12 @@
 # Maintenance report
 
-## 2026-12-14 - Redaction reads the URL parser's lenient spellings (0.13.8, before release)
+## 2026-12-14 - Redaction reads the URL parser's lenient spellings (0.13.9)
 
 CodeRabbit on #123 (https://github.com/thalovant/thalovant-node-sdk/pull/123#discussion_r4919945152): the new
 raw-authority redaction returned unchanged the spellings `new URL` accepts without `//` (`https:/user:pw@host`,
 backslashes, a tab inside the scheme), which the old URL-based redaction removed; `asObject(false)`, `String(identity)`
 and `inspect(identity)` would have shown the password. `redactUrlUserinfo()` now falls back to `new URL` when the fast
-path finds no userinfo, and removes username and password when the parser finds them. 0.13.8 was not published, so no
-release carried the gap.
+path finds no userinfo, and removes username and password when the parser finds them. 0.13.8 was tagged with the gap while this fix was written: 0.13.9 carries the fix.
 
 Verification: `npm run record-conformance`: 1122 tests, 1121 passed, 1 skipped (live interop), 0 failed, with a new test
 for one slash, backslashes, a tab in the scheme, an upper-case scheme and a `wss:` port, plus unchanged controls.
