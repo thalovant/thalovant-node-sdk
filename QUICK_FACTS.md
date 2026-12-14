@@ -3,14 +3,14 @@
 | Fact | Value |
 | :--- | :--- |
 | Package | `@thalovant/sdk` (npm) |
-| Version | 0.13.4 (`package.json`, `src/version.ts` `SDK_VERSION`) |
+| Version | 0.13.8 (`package.json`, `src/version.ts` `SDK_VERSION`) |
 | Licence | MIT |
 | Runtime | Node.js 20 or newer; browsers through the package's `browser` map (`platform/node.js`, `loopback.js` and `transport-mqtt.js` swapped for their browser twins) |
 | Entry point | `dist/src/index.js` (ESM), types `dist/src/index.d.ts` |
 | Source of the entry point | `src/index.ts` |
 | Tests | `npm test` (builds with `tsc`, then `node --test dist/test/*.test.js`) |
 | Package check | `npm pack --dry-run` |
-| Parity contract | `contracts/sdk-parity.json`, checked by the `SDK parity` workflow; reference digests `5a17762611ba` (current) and `e1c20e173380` (candidate, Python #119 at e66960a) |
+| Parity contract | `contracts/sdk-parity.json`, checked by the `SDK parity` workflow; newest acknowledged reference digest `1c4d9d53a07d` (Python main at 4c1bf61, which includes 0.14.2, #124 and #126); older digests stay listed |
 | Conformance record | `contracts/conformance-results.json`, written by `npm run record-conformance` |
 | Release | merge to `main`; `.github/workflows/auto-release.yml` publishes the version in `package.json` when no tag has it |
 

@@ -1,5 +1,24 @@
 # Maintenance report
 
+## 2026-12-14 - Python 0.14.2 ported: intercom error privacy, `detail` from `message`, redaction keeps the host (0.13.8; Python digest `1c4d9d53a07d`)
+
+Ported thalovant-python-sdk 0.14.2 (its `docs/0.14.2-porting.md`, reference `98ab2609ccfd`) and the two follow-ups on Python main that moved the digest again (#124 and #126, `as_dict()` redaction; newest reference `1c4d9d53a07d`, Python main at 4c1bf61, which this repository now acknowledges in `contracts/sdk-parity.json`).
+
+| Python change | In Node |
+| :--- | :--- |
+| 1. `detail` falls back to `message` | Needed. `problemFields()` in `src/errors.ts`. |
+| 2. `fields`, re-vendored `api-error-vectors.json` | Needed: a top-level `fields` list wins even when empty (`problemFieldNames()`); vectors copied byte for byte from Python main, `test/api-error-vectors.test.ts` records `fields`, `contracts/conformance-results.json` regenerated. |
+| 3. Intercom errors keep no `input` / `ctx` | Needed. `withoutMembers()` in `src/redact.ts`, applied by `apiError()` in `src/control.ts` for every `/v1/hubs/{id}/intercom` route. |
+| 4. An unreachable API keeps no transport error | Already there (`send()` throws a fresh `ThalovantApiUnreachableError` with no cause); pinned by a test. |
+| 5. Native sign-in compares the port | Already there (`origin()` in `src/native-auth.ts` uses `URL.host`); pinned by a test. |
+| 6. `as_dict` without secrets | Partly there: `asObject()` stripped userinfo, but with `new URL()`. #124/#126 need the text cut: a value that did not parse (`:99999`, `@:8443`, an unclosed `[`) kept its password, and a scheme-less `//user:pw@host` was never touched. `redactUrlUserinfo()` rewritten; a third copy in `src/protocols.ts` removed. |
+
+Tests: `test/parity-0-14-2.test.ts` (new, 9 tests) and the eight new shared cases. Two expectations in `test/sdk.test.ts` lose their trailing slash (`wss://hub.example.com`), the only visible change. Version 0.13.7 to 0.13.8 (`package.json`, `package-lock.json`, `src/version.ts`).
+
+Verification: `npm ci`, `npm run record-conformance` (`tsc` build, then `node --test dist/test/*.test.js`): 1121 tests, 1120 passed, 1 skipped (the live interop test), 0 failed. `check-sdk-parity.py --workspace ... --consumer thalovant-node-sdk` against Python main (4c1bf61): verified. Not run against a live API; `npm pack --dry-run` is left to CI.
+
+Transparency Report: AI model Claude Sonnet 5.5 (`claude-sonnet-5-5`); actions: read the porting note and the Python diffs of #122, #124 and #126, ported the three changes Node lacked, wrote the tests, regenerated the conformance record, refreshed only the parity hashes of the files this change touched, bumped the version, updated the docs; oversight: none yet, PR review pending.
+
 ## 2026-11-29 - An ask the hub finishes without speaking (0.13.4; Python digest `e1c20e173380`)
 
 Ported thalovant-python-sdk#119 (its `docs/no-reply-porting.md`). `ThalovantNoReplyError extends ThalovantTimeoutError` (`src/errors.ts`) replaces the plain timeout at the two places that say "did not emit a speak reply" (`src/client.ts`): `ask()` when the hub's `ovos.utterance.handled` was accepted inside the deadline, and `query()` when `hive.query.complete` ended the collection. Both already separated a deadline from an end of turn, so the words of the plain timeout did not change. `HubSession` keeps its link on the new error (`src/session.ts`). The shared vectors are vendored as `test/no-reply-vectors.json`; all six cases run in `test/no-reply-vectors.test.ts`. The parity record holds the digests of Python main (`5a17762611ba`) and of the Python branch (`e1c20e173380`, at e66960a). The conversation state a handled turn carries was already recorded in the bus listener, before the error is thrown; a test now pins it. The `docs.thalovant.com` Node SDK page is not updated by this change.

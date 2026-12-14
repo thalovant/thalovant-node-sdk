@@ -589,7 +589,7 @@ test("bootstrap result.asObject() strips userinfo from the selected endpoint unl
     assert.ok(endpoint);
     // Pin the raw endpoint to one with credentials, as a broker URL can have.
     (endpoint as { endpoint: string }).endpoint = "wss://ada:hunter2@jokes.thalovant.io";
-    assert.equal(result.asObject().selectedEndpoint, "wss://jokes.thalovant.io/");
+    assert.equal(result.asObject().selectedEndpoint, "wss://jokes.thalovant.io");
     assert.doesNotMatch(JSON.stringify(result.asObject()), /hunter2/);
     assert.equal(result.asObject({ includeSecrets: true }).selectedEndpoint, "wss://ada:hunter2@jokes.thalovant.io");
   } finally {
@@ -1503,7 +1503,7 @@ test("default identity view redacts metadata secrets and endpoint userinfo", () 
   }
   // The redacted URLs drop only the userinfo and still resolve to the host
   // (asserted by exact equality, never a hostname substring match).
-  assert.equal(def.default_master, "wss://hub.example.com/");
+  assert.equal(def.default_master, "wss://hub.example.com");
   assert.equal((def.mqtt as Record<string, unknown>).endpoint, "mqtts://broker.example.com:8883");
 
   // includeSecrets: true keeps metadata and every URL verbatim (persistence).

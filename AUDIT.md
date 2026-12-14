@@ -1,5 +1,12 @@
 # Audit
 
+## 2026-12-14 - Fixed in 0.13.8 (Python 0.14.2): three gaps, one of them a leak
+
+- **`asObject()` returned a password for a URL that does not parse** (`redactUrlUserinfo()`, `src/redact.ts`): it used `new URL()` and, on a throw, returned the value as it was. `https://user:pw@host:99999`, `https://user:pw@:8443` and `https://user:pw@[::1/x` kept `user:pw@` in `ThalovantIdentity.asObject()`, `BootstrapIdentityResult.asObject().selectedEndpoint` and the data-plane endpoints, and a scheme-less `//user:pw@host` was never cut in the raw `hub` and `client` records. Now only `user:password@` is cut from the authority, as written (`test/parity-0-14-2.test.ts`, "asObject() without secrets keeps the host as written ..."). The query string is not redacted, as in Python.
+- **`ThalovantApiError.detail` did not read `message`** (the intercom refusals carry their sentence there), and an empty `fields` list at the top fell through to the one inside `detail` (`src/errors.ts`, `problemFields()`, `problemFieldNames()`). Shared vectors now run both (`test/api-error-vectors.json`, eight new cases).
+- **`ThalovantApiError.problem` kept `input` and `ctx` on intercom errors** (was review L5): removed at any depth on every `/v1/hubs/{id}/intercom` route (`withoutMembers()`, `src/redact.ts`; `apiError()`, `src/control.ts`). It removes members, not text: a sentence the API writes into `detail` or `message` is kept as sent, so keeping a person's words out of those relies on the API (`thalovant-api` `app/middleware/errors.py` `NO_ECHO_FRAGMENT`).
+- Verified already correct and now tested: an unreachable API keeps no `cause`; a native sign-in callback must reach the redirect URI's port.
+
 ## 2026-11-15 - Fixed in 0.13.2: `JSON.stringify(result)` / `console.log(result)` of a create result printed the credentials
 
 `createClientIdentity()` (`src/control.ts`) returned a plain object holding `identity`, `hub` and `client`; `asObject()` redacted, nothing else did. Now redacted by `withRedactedDisplay()`; tests in `test/connector-connections.test.ts` (`a create result never prints its credentials ...`). Open by design: `JSON.stringify(ThalovantIdentity)`, `ApiToken` and `DeviceAuthorization` keep their secrets because that is the documented way to store them (`test/sdk.test.ts` pins it for the identity); `login()` and `loginWithBrowser()` return the API's raw token record, which `console.log` prints as sent. Proposed in `SUGGESTIONS.md`.
@@ -8,17 +15,9 @@
 
 `AnnounceOptions` (`src/intercom.ts`) is an interface the caller builds; a `console.log(options)` or a logger that serialises it prints `text`. The Rust SDK redacts its `Debug` (the contract names Rust and Go only); in Node the SDK cannot change how the caller's own object prints. Documented in the porting brief; no SDK code logs it (`test/intercom.test.ts`). Not changed.
 
-## Intercom (0.12.0): `ThalovantApiError.problem` keeps the whole API body (review L5)
-
-The API strips `input` and `ctx` from `/intercom/` errors, so the text does not reach `problem` today; a regression would. Not in contract section J; proposed in `SUGGESTIONS.md`.
-
 ## Intercom (0.12.0): the timezone and Unicode checks use this runtime's databases
 
 `timezoneName()` (`src/intercom.ts`) asks `Intl.DateTimeFormat`, which accepts any case, an alias and, on Node 22, an offset such as `+01:00`; the API asks Python's `zoneinfo`, which does not. The SDK refuses the offset form by shape and a name that is the right zone in the wrong case (`europe/paris`, `utc`), but an alias in the wrong case (`us/pacific`) passes here and is a 422 there. A runtime without `Intl` checks the shape only. `announcementText()` uses the engine's Unicode tables (`\p{Cc}`...) and `String.prototype.normalize`: a character assigned in a newer Unicode than the SDK's or the API's can pass in one and be refused in the other. The API's answer stays authoritative (`test/intercom.test.ts`, "an unusable do-not-disturb is refused before anything is sent").
-
-## Intercom (0.12.0): `ThalovantApiError.detail` does not read `message`
-
-The final intercom problems carry their sentence in `message`; `problemFields()` (`src/errors.ts`) reads `detail` only, so `error.detail` is undefined for them (the sentence is in `problem.message` and in the error message). Changing it moves the shared api-error behaviour in every SDK; proposed in `SUGGESTIONS.md`.
 
 ## Intercom (0.12.0): fixed in the final-API round
 

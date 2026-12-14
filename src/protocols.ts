@@ -1,3 +1,4 @@
+import { redactUrlUserinfo } from "./redact.js";
 import { trimSlashes, trimTrailingSlashes } from "./slashes.js";
 
 export type HubProtocol = "wss" | "https" | "mqtt";
@@ -121,7 +122,7 @@ export class HubDataPlaneEndpoints {
     const data: Record<string, string> = {};
     for (const [key, value] of Object.entries({ https: this.https, wss: this.wss, mqtt: this.mqtt })) {
       if (value) {
-        data[key] = options.redactCredentials ? redactCredentials(value) : value;
+        data[key] = options.redactCredentials ? redactUrlUserinfo(value) : value;
       }
     }
     return data;
@@ -241,15 +242,4 @@ function coerceScheme(value: string, replacements: Record<string, string>): stri
     }
   }
   return value;
-}
-
-function redactCredentials(value: string): string {
-  try {
-    const url = new URL(value);
-    url.username = "";
-    url.password = "";
-    return url.toString().replace(/\/$/, "");
-  } catch {
-    return value;
-  }
 }

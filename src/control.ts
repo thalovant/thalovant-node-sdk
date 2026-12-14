@@ -114,6 +114,7 @@ import {
   redactUrlUserinfo,
   withoutSecretKeysOrUrlCredentials,
   secretSpellings,
+  withoutMembers,
   withoutSecretKeys,
   type RedactOptions,
 } from "./redact.js";
@@ -3145,7 +3146,14 @@ export class ThalovantControlPlane {
   ): Promise<{ body: JsonRecord; headers: Pick<Headers, "get"> | undefined }> {
     const response = await this.send(method, path, options);
     if (!response.ok) {
-      throw apiError(response.status, await response.text(), options.redactSecrets, response.headers, options.scrub);
+      throw apiError(
+        response.status,
+        await response.text(),
+        options.redactSecrets,
+        response.headers,
+        options.scrub,
+        isIntercomRoute(path) ? INTERCOM_ERROR_DROPPED_MEMBERS : [],
+      );
     }
     const text = await response.text();
     if (!text.trim()) {
@@ -3221,6 +3229,17 @@ export class ThalovantControlPlane {
       throw cause === "unexpected redirect" ? new ThalovantApiError(message) : new ThalovantApiUnreachableError(message);
     }
   }
+}
+
+/**
+ * The members an intercom error body never keeps, at any depth: where a
+ * validation error repeats the request (an announcement's text is in `input`).
+ */
+const INTERCOM_ERROR_DROPPED_MEMBERS: ReadonlyArray<string> = ["input", "ctx"];
+
+/** True for every route under `/v1/hubs/{id}/intercom`; the query string is not part of the route. */
+function isIntercomRoute(path: string): boolean {
+  return /^\/v1\/hubs\/[^/?#]+\/intercom(?:[/?#]|$)/.test(path);
 }
 
 function intercomPath(hubId: string, ...rest: string[]): string {
@@ -3356,6 +3375,7 @@ function apiError(
   redactSecrets?: ReadonlyArray<string | undefined>,
   headers?: Pick<Headers, "get">,
   scrub: { everywhere?: boolean } = {},
+  dropMembers: ReadonlyArray<string> = [],
 ): ThalovantApiError {
   let safeBody = bodyText;
   // Parsed with the secrets taken out -- numbers before parsing rounds them,
@@ -3363,6 +3383,9 @@ function apiError(
   // MAX_REDACTED_JSON_DEPTH, so that neither the scrub nor JSON.stringify can
   // overflow on a body nested thousands of levels deep.
   const body = scrubbedJsonBody(bodyText, redactSecrets ?? [], scrub);
+  // An intercom error keeps no `input` or `ctx` member, at any depth, before
+  // the message and `problem` are made from it.
+  if (body && dropMembers.length) body.value = withoutMembers(body.value, dropMembers);
   if (body) {
     try {
       safeBody = JSON.stringify(body.value) ?? "";
