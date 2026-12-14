@@ -182,8 +182,8 @@ function fieldNames(value: unknown): string[] {
  */
 function problemFieldNames(problem: Record<string, unknown> | undefined): string[] {
   if (!problem) return [];
-  const top = fieldNames(problem.fields);
-  if (top.length) return top;
+  // A list at the top wins even when it names nothing: the API said none.
+  if (Array.isArray(problem.fields)) return fieldNames(problem.fields);
   return isRecord(problem.detail) ? fieldNames(problem.detail.fields) : [];
 }
 
@@ -222,7 +222,10 @@ function problemText(value: unknown): string | undefined {
  * it is FastAPI's envelope around a structured refusal -- what the API sends
  * when its Problem+JSON handler has not lifted that object's members to the
  * top -- so the code and the sentence are read from inside it. Nothing is
- * trimmed or shortened: `detail` is the whole sentence.
+ * trimmed or shortened: `detail` is the whole sentence. It is the body's
+ * `detail` string, else the `detail` string inside an object `detail`, else the
+ * body's `message`, else the `message` inside an object `detail` (the intercom
+ * refusals carry their sentence in `message`); a `detail` sentence wins.
  */
 function problemFields(problem: Record<string, unknown> | undefined): { code?: string; detail?: string } {
   if (!problem) return {};
@@ -230,7 +233,8 @@ function problemFields(problem: Record<string, unknown> | undefined): { code?: s
   const nested = isRecord(member) ? member : {};
   return {
     code: problemText(problem.code) ?? problemText(nested.code),
-    detail: problemText(member) ?? problemText(nested.detail),
+    detail:
+      problemText(member) ?? problemText(nested.detail) ?? problemText(problem.message) ?? problemText(nested.message),
   };
 }
 

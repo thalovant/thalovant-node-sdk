@@ -28,7 +28,13 @@ interface VectorResponse {
 interface VectorCase {
   name: string;
   response: VectorResponse;
-  expect: { status: number; code: string | null; detail: string | null; problem: Record<string, unknown> | null };
+  expect: {
+    status: number;
+    code: string | null;
+    detail: string | null;
+    fields: string[];
+    problem: Record<string, unknown> | null;
+  };
   message_excludes?: string[];
 }
 
@@ -85,6 +91,7 @@ for (const vector of VECTORS.cases) {
       status: error.statusCode ?? null,
       code: error.code ?? null,
       detail: error.detail ?? null,
+      fields: [...error.fields],
       problem: error.problem ?? null,
     };
     // Recorded before the assert: the record is what this SDK produced, not a

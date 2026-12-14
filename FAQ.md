@@ -1,5 +1,14 @@
 # FAQ
 
+**Why is `error.detail` set for an intercom refusal, and where does `error.fields` come from?**
+`detail` is the body's `detail` string, else the `detail` string inside an object `detail`, else the body's `message`, else the `message` inside an object `detail` (a `detail` sentence wins). `fields` is the string entries of the body's `fields` list, even one that is empty, else of the list inside an object `detail`, else `[]`. Both follow thalovant-python-sdk 0.14.2 and the shared `api-error-vectors.json`.
+
+**Why does an intercom error's `problem` have no `input` or `ctx`?**
+On every route under `/v1/hubs/{id}/intercom`, the SDK removes every `input` and `ctx` member of the error body, at any depth, before the error is made: a validation error repeats the request there, and an announcement's text is in it. Other routes keep the whole body. A sentence the API wrote into `detail` or `message` is not touched.
+
+**Why does `asObject()` show `wss://hub.example.com` and not `wss://hub.example.com/`?**
+Since 0.13.8 only `user:password@` is cut from the authority and the rest of the URL is kept as written (IPv6 brackets, a bad port, a query string), as in the Python SDK. The query string is not redacted.
+
 **Why does an urgent `announce` reject with `ThalovantUrgentScopeRequiredError`?**
 `priority: "urgent"` (and so every `repeat`) needs the scope `intercom:urgent` in addition to `intercom:send`. Nothing implies it, and nothing was spent (no rate token, no hub call). Sign in again with the scope (a paid plan), or send a normal announcement.
 

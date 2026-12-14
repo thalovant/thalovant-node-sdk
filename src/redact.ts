@@ -73,7 +73,7 @@ export function withoutSecretKeys<T>(value: T): T {
  */
 export function withoutSecretKeysOrUrlCredentials<T>(value: T): T {
   if (typeof value === "string") {
-    return (/^[A-Za-z][A-Za-z0-9+.-]*:\/\/[^/?#\s]*@/.test(value) ? redactUrlUserinfo(value) : value) as unknown as T;
+    return redactUrlUserinfo(value) as unknown as T;
   }
   if (Array.isArray(value)) {
     return value.map(entry => withoutSecretKeysOrUrlCredentials(entry)) as unknown as T;
@@ -101,23 +101,28 @@ export function redactUrlState(value: string): string {
   }
 }
 
+/** The authority of a URL with a scheme (`https://user:pw@host`) or a scheme-less network-path reference (`//user:pw@host`). */
+const URL_AUTHORITY = /^((?:[A-Za-z][A-Za-z0-9+.-]*:)?\/\/)([^/?#]*)/;
+
 /**
- * Strip any `user:pass@` userinfo from a URL for display. Returns the input
- * unchanged when it carries no userinfo (or does not parse), so URLs without
- * credentials keep their exact original spelling — no trailing-slash churn.
+ * Strip `user:pass@` from a URL for display, and nothing else.
+ *
+ * Only the userinfo is cut out of the authority (everything up to its last
+ * `@`), so the host is kept as written: an IPv6 address keeps its brackets, a
+ * port that is no number or an empty host does not make the value unparseable
+ * (and so unredacted), and `user:pw@:8443` loses `user:pw@` too. The query and
+ * the fragment are kept as written. A URL has a scheme (`https://user:pw@host`)
+ * or is a scheme-less network-path reference (`//user:pw@host`); anything else,
+ * and a URL with no userinfo, is returned exactly as it was given, so
+ * credential-free URLs keep their spelling (no trailing-slash churn).
+ * Matches thalovant-python-sdk 0.14.2's `_redact_credentials`.
  */
 export function redactUrlUserinfo(value: string): string {
-  try {
-    const url = new URL(value);
-    if (!url.username && !url.password) {
-      return value;
-    }
-    url.username = "";
-    url.password = "";
-    return url.toString();
-  } catch {
-    return value;
-  }
+  const match = URL_AUTHORITY.exec(value);
+  if (!match) return value;
+  const at = match[2].lastIndexOf("@");
+  if (at < 0) return value;
+  return match[1] + match[2].slice(at + 1) + value.slice(match[0].length);
 }
 
 /**
@@ -292,6 +297,32 @@ export function redactSecretsInJson(
     // defineProperty, so that a key such as `__proto__` stays a key.
     Object.defineProperty(result, redactSecretsInString(key, secrets, options), {
       value: redactSecretsInJson(entry, secrets, options, depth + 1),
+      enumerable: true,
+      writable: true,
+      configurable: true,
+    });
+  }
+  return result;
+}
+
+/**
+ * A parsed JSON value without any member named in `names`, at any depth.
+ *
+ * An intercom error keeps no `input` or `ctx`: a validation error's `input`
+ * is the request as sent, and an announcement's text is in it. Arrays keep
+ * their other entries; the walk stops at {@link MAX_REDACTED_JSON_DEPTH}
+ * (anything deeper becomes {@link REDACTED}).
+ */
+export function withoutMembers(value: unknown, names: ReadonlyArray<string>, depth = 0): unknown {
+  if (value === null || typeof value !== "object") return value;
+  if (depth >= MAX_REDACTED_JSON_DEPTH) return REDACTED;
+  if (Array.isArray(value)) return value.map((entry) => withoutMembers(entry, names, depth + 1));
+  const result: UnknownRecord = {};
+  for (const [key, entry] of Object.entries(value)) {
+    if (names.includes(key)) continue;
+    // defineProperty, so that a key such as `__proto__` stays a key.
+    Object.defineProperty(result, key, {
+      value: withoutMembers(entry, names, depth + 1),
       enumerable: true,
       writable: true,
       configurable: true,
