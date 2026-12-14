@@ -225,3 +225,25 @@ test("a raw record shown without secrets loses user:password@ from scheme-less U
     note: "write to zoe@example.invalid",
   });
 });
+
+test("redaction also cuts credentials from spellings the URL parser accepts without //", () => {
+  const secret = "sentinel-password";
+  const spellings: Array<[string, string]> = [
+    [`https:/zoe:${secret}@hub.example.com/x`, "https://hub.example.com/x"],
+    [`https:\\\\zoe:${secret}@hub.example.com/x`, "https://hub.example.com/x"],
+    [`ht\ttps://zoe:${secret}@hub.example.com/x`, "https://hub.example.com/x"],
+    [`HTTPS://zoe:${secret}@hub.example.com/x`, "HTTPS://hub.example.com/x"],
+    [`wss:/zoe:${secret}@hub.example.com:8443/ws`, "wss://hub.example.com:8443/ws"],
+  ];
+  for (const [value, expected] of spellings) {
+    // The exact result: the credentials are gone and the host is kept.
+    assert.equal(redactUrlUserinfo(value), expected, JSON.stringify(value));
+  }
+  // A URL without credentials, or no URL at all, is returned exactly as given.
+  for (const value of ["https:/hub.example.com/x", "not a url", "https://hub.example.com"]) {
+    assert.equal(redactUrlUserinfo(value), value);
+  }
+  // The identity's own display path goes through the same helper.
+  const shown = JSON.stringify(withoutSecretKeysOrUrlCredentials({ default_master: `https:/zoe:${secret}@hub.example.com` }));
+  assert.ok(!shown.includes(secret), shown);
+});

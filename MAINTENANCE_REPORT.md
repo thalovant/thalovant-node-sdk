@@ -1,5 +1,22 @@
 # Maintenance report
 
+## 2026-12-14 - Redaction reads the URL parser's lenient spellings (0.13.9)
+
+CodeRabbit on #123 (https://github.com/thalovant/thalovant-node-sdk/pull/123#discussion_r4919945152): the new
+raw-authority redaction returned unchanged the spellings `new URL` accepts without `//` (`https:/user:pw@host`,
+backslashes, a tab inside the scheme), which the old URL-based redaction removed; `asObject(false)`, `String(identity)`
+and `inspect(identity)` would have shown the password. `redactUrlUserinfo()` now falls back to `new URL` when the fast
+path finds no userinfo, and removes username and password when the parser finds them. 0.13.8 was tagged with the gap while this fix was written: 0.13.9 carries the fix.
+
+Verification: `npm run record-conformance`: 1122 tests, 1121 passed, 1 skipped (live interop), 0 failed, with a new test
+for one slash, backslashes, a tab in the scheme, an upper-case scheme and a `wss:` port, plus unchanged controls.
+
+### Transparency Report
+
+- **AI Model**: Claude Opus 5.5 (`claude-opus-5-5`) in Claude Code.
+- **Actions Taken**: wrote the fallback and its test after the porting agent stopped at its usage limit.
+- **Oversight**: the owner asked to fix CodeRabbit findings; this one was verified against the code before the fix.
+
 ## 2026-12-14 - Python 0.14.2 ported: intercom error privacy, `detail` from `message`, redaction keeps the host (0.13.8; Python digest `1c4d9d53a07d`)
 
 Ported thalovant-python-sdk 0.14.2 (its `docs/0.14.2-porting.md`, reference `98ab2609ccfd`) and the two follow-ups on Python main that moved the digest again (#124 and #126, `as_dict()` redaction; newest reference `1c4d9d53a07d`, Python main at 4c1bf61, which this repository now acknowledges in `contracts/sdk-parity.json`).

@@ -119,10 +119,30 @@ const URL_AUTHORITY = /^((?:[A-Za-z][A-Za-z0-9+.-]*:)?\/\/)([^/?#]*)/;
  */
 export function redactUrlUserinfo(value: string): string {
   const match = URL_AUTHORITY.exec(value);
-  if (!match) return value;
-  const at = match[2].lastIndexOf("@");
-  if (at < 0) return value;
-  return match[1] + match[2].slice(at + 1) + value.slice(match[0].length);
+  if (match) {
+    const at = match[2].lastIndexOf("@");
+    if (at >= 0) return match[1] + match[2].slice(at + 1) + value.slice(match[0].length);
+  }
+  return redactParsedUserinfo(value);
+}
+
+/**
+ * The spellings the fast path above does not read but `new URL` accepts and normalises:
+ * `https:/user:pw@host` (one slash), `https:\\user:pw@host` (backslashes), a tab or newline
+ * inside the scheme. When the parser finds a username or a password, both are removed and
+ * the URL is returned as the parser writes it; anything else is returned as given.
+ */
+function redactParsedUserinfo(value: string): string {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return value;
+  }
+  if (!url.username && !url.password) return value;
+  url.username = "";
+  url.password = "";
+  return url.toString();
 }
 
 /**

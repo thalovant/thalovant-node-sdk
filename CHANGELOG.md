@@ -1,6 +1,12 @@
 # Changelog
 
-## 0.13.8 — Unreleased
+## 0.13.9 — Unreleased
+
+- **Redaction also reads the spellings the URL parser accepts without `//`.** When the fast path finds no
+  `user:password@`, `redactUrlUserinfo()` falls back to `new URL`: `https:/user:pw@host`, `https:\\user:pw@host`
+  and a tab inside the scheme lose their credentials too (0.13.8 left them; found by CodeRabbit on #123).
+
+## 0.13.8
 
 Ports thalovant-python-sdk 0.14.2 and its two follow-ups (#124, #126). The reference digest is now `1c4d9d53a07d` (Python main at 4c1bf61); `docs/0.14.2-porting.md` there is the brief. Two of its six changes were already in Node, one more is a test only.
 
