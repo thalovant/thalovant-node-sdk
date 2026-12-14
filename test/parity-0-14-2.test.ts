@@ -228,18 +228,16 @@ test("a raw record shown without secrets loses user:password@ from scheme-less U
 
 test("redaction also cuts credentials from spellings the URL parser accepts without //", () => {
   const secret = "sentinel-password";
-  const spellings = [
-    `https:/zoe:${secret}@hub.example.com/x`,
-    `https:\\\\zoe:${secret}@hub.example.com/x`,
-    `ht\ttps://zoe:${secret}@hub.example.com/x`,
-    `HTTPS://zoe:${secret}@hub.example.com/x`,
-    `wss:/zoe:${secret}@hub.example.com:8443/ws`,
+  const spellings: Array<[string, string]> = [
+    [`https:/zoe:${secret}@hub.example.com/x`, "https://hub.example.com/x"],
+    [`https:\\\\zoe:${secret}@hub.example.com/x`, "https://hub.example.com/x"],
+    [`ht\ttps://zoe:${secret}@hub.example.com/x`, "https://hub.example.com/x"],
+    [`HTTPS://zoe:${secret}@hub.example.com/x`, "HTTPS://hub.example.com/x"],
+    [`wss:/zoe:${secret}@hub.example.com:8443/ws`, "wss://hub.example.com:8443/ws"],
   ];
-  for (const value of spellings) {
-    const out = redactUrlUserinfo(value);
-    assert.ok(!out.includes(secret), `${JSON.stringify(value)} kept its password: ${JSON.stringify(out)}`);
-    assert.ok(!out.includes("zoe"), `${JSON.stringify(value)} kept its user: ${JSON.stringify(out)}`);
-    assert.ok(out.includes("hub.example.com"), `${JSON.stringify(value)} lost its host: ${JSON.stringify(out)}`);
+  for (const [value, expected] of spellings) {
+    // The exact result: the credentials are gone and the host is kept.
+    assert.equal(redactUrlUserinfo(value), expected, JSON.stringify(value));
   }
   // A URL without credentials, or no URL at all, is returned exactly as given.
   for (const value of ["https:/hub.example.com/x", "not a url", "https://hub.example.com"]) {
