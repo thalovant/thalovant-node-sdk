@@ -1,5 +1,9 @@
 # Audit
 
+## 2026-12-14 - Fixed in 0.13.10: redaction rewrote the URL and over-cut at a backslash
+
+`redactUrlUserinfo()` (`src/redact.ts`) let the authority run through a backslash, so `https://user:pw@host\path@x` lost its host, and its tab/newline retry went through `new URL`, which removed a newline from the path. Now scheme-aware and cut from the original text (`test/parity-0-14-2.test.ts`).
+
 ## 2026-12-14 - Fixed in 0.13.8 (Python 0.14.2): three gaps, one of them a leak
 
 - **`asObject()` returned a password for a URL that does not parse** (`redactUrlUserinfo()`, `src/redact.ts`): it used `new URL()` and, on a throw, returned the value as it was. `https://user:pw@host:99999`, `https://user:pw@:8443` and `https://user:pw@[::1/x` kept `user:pw@` in `ThalovantIdentity.asObject()`, `BootstrapIdentityResult.asObject().selectedEndpoint` and the data-plane endpoints, and a scheme-less `//user:pw@host` was never cut in the raw `hub` and `client` records. Now only `user:password@` is cut from the authority, as written (`test/parity-0-14-2.test.ts`, "asObject() without secrets keeps the host as written ..."). The query string is not redacted, as in Python.

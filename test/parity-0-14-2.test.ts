@@ -229,11 +229,20 @@ test("a raw record shown without secrets loses user:password@ from scheme-less U
 test("redaction also cuts credentials from spellings the URL parser accepts without //", () => {
   const secret = "sentinel-password";
   const spellings: Array<[string, string]> = [
-    [`https:/zoe:${secret}@hub.example.com/x`, "https://hub.example.com/x"],
-    [`https:\\\\zoe:${secret}@hub.example.com/x`, "https://hub.example.com/x"],
-    [`ht\ttps://zoe:${secret}@hub.example.com/x`, "https://hub.example.com/x"],
+    [`https:/zoe:${secret}@hub.example.com/x`, "https:/hub.example.com/x"],
+    [`https:\\\\zoe:${secret}@hub.example.com/x`, "https:\\\\hub.example.com/x"],
+    [`ht\ttps://zoe:${secret}@hub.example.com/x`, "ht\ttps://hub.example.com/x"],
     [`HTTPS://zoe:${secret}@hub.example.com/x`, "HTTPS://hub.example.com/x"],
-    [`wss:/zoe:${secret}@hub.example.com:8443/ws`, "wss://hub.example.com:8443/ws"],
+    [`wss:/zoe:${secret}@hub.example.com:8443/ws`, "wss:/hub.example.com:8443/ws"],
+    // No slash at all: only the URL parser reads it, and writes it as it normalises it.
+    [`https:zoe:${secret}@hub.example.com/x`, "https://hub.example.com/x"],
+    // The copy without tabs and newlines only locates the credentials: the rest stays as written.
+    [`ht\ttps://zoe:${secret}@hub.example.com/a\nb`, "ht\ttps://hub.example.com/a\nb"],
+    [`https://zoe:\t${secret}@hub.example.com/a\nb`, "https://hub.example.com/a\nb"],
+    // A backslash ends the authority of a special scheme only.
+    [`https://zoe:${secret}@hub.example.com\\path@x`, "https://hub.example.com\\path@x"],
+    [`mqtt://zoe:${secret}\\@hub.example.com/x`, "mqtt://hub.example.com/x"],
+    [`mqtts://zoe:${secret}\\@hub.example.com`, "mqtts://hub.example.com"],
   ];
   for (const [value, expected] of spellings) {
     // The exact result: the credentials are gone and the host is kept.
