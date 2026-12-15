@@ -10,7 +10,7 @@
 | Source of the entry point | `src/index.ts` |
 | Tests | `npm test` (builds with `tsc`, then `node --test dist/test/*.test.js`) |
 | Package check | `npm pack --dry-run` |
-| Parity contract | `contracts/sdk-parity.json`, checked by the `SDK parity` workflow; newest acknowledged reference digest `1c4d9d53a07d` (Python main at 4c1bf61, which includes 0.14.2, #124 and #126); older digests stay listed |
+| Parity contract | `contracts/sdk-parity.json`, checked by the `SDK parity` workflow; newest acknowledged reference digest `2638e2de626f` (Python main at c19c0fc, which adds the `repr()` fix, #127; `1c4d9d53a07d`, Python main at 4c1bf61, stays listed); older digests stay listed |
 | Conformance record | `contracts/conformance-results.json`, written by `npm run record-conformance` |
 | Release | merge to `main`; `.github/workflows/auto-release.yml` publishes the version in `package.json` when no tag has it |
 

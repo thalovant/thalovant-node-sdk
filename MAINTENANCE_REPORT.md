@@ -1,5 +1,14 @@
 # Maintenance report
 
+
+## 2026-12-15 - Records Python reference 2638e2de626f
+
+thalovant-python-sdk#127 fixed `repr(ThalovantIdentity)` printing `user:password@` from `default_master` and `_redact_credentials` missing `https:/user:pw@host` and `https:\\user:pw@host`. Re-reviewed here: no leak of `default_master` userinfo in the identity's printed form; its URL redaction handles `https:/user:pw@host` and `https:\\user:pw@host`. No code changed; `contracts/sdk-parity.json` records the new reference digest so Python's release gate can pass.
+
+Verification: `check-sdk-parity.py --workspace . --release` over all eight local consumers: "SDK parity reference and all consumers acceptance records verified". Tests of this SDK were not run for this change (no code touched).
+
+Transparency Report: AI model Claude Sonnet 5.5 (Claude Code). Actions: read this SDK's identity printing and URL redaction, recorded the digest. Oversight: none yet; PR review pending, not merged by the agent.
+
 ## 2026-12-14 - Redaction by scheme, from the original text (0.13.10)
 
 CodeRabbit on thalovant-rust-sdk #108 found two gaps in the shared redaction approach; this SDK had both. `redactUrlUserinfo()` (`src/redact.ts`) now finds the userinfo span with a scheme-aware authority (`userinfoSpan()`: a backslash is a boundary only for special schemes) and, for the retry without tabs and newlines, cuts from the original text instead of rewriting the URL. `new URL` stays as the last resort for spellings with no slash. Tests: `test/parity-0-14-2.test.ts`. `contracts/sdk-parity.json` carries the new hashes.
