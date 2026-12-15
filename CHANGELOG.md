@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.13.10 — Unreleased
+
+- **Redaction reads the authority by scheme.** A backslash ends the authority only for a special scheme
+  (`http`, `https`, `ws`, `wss`, `ftp`, `file`, or none written): `https://user:pw@host\path@x` keeps its host
+  (it became `https://x`), and `mqtt://user:pw\@host` is cut like the reference cuts it. The copy without tabs
+  and newlines only locates the credentials and the cut is made in the original text, so a newline in the path
+  and a tab in the scheme stay as written (they were removed). The spellings the URL parser accepts without any
+  slash (`https:user:pw@host`) still go through `new URL`. Found by CodeRabbit on thalovant-rust-sdk #108.
+
 ## 0.13.9 — Unreleased
 
 - **Redaction also reads the spellings the URL parser accepts without `//`.** When the fast path finds no

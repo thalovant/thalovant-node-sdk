@@ -101,8 +101,35 @@ export function redactUrlState(value: string): string {
   }
 }
 
-/** The authority of a URL with a scheme (`https://user:pw@host`) or a scheme-less network-path reference (`//user:pw@host`). */
-const URL_AUTHORITY = /^((?:[A-Za-z][A-Za-z0-9+.-]*:)?\/\/)([^/?#]*)/;
+/**
+ * What precedes a URL's authority: after any leading whitespace, `scheme:` and one or more
+ * slashes or backslashes, or `//` with no scheme.
+ */
+const URL_PREFIX = /^[ \t\r\n]*(?:([A-Za-z][A-Za-z0-9+.-]*):[/\\]+|\/\/)/;
+
+/** Schemes whose authority a backslash ends, as the URL standard has it. */
+const SPECIAL_SCHEMES = new Set(["http", "https", "ws", "wss", "ftp", "file"]);
+
+/**
+ * The span of the `user:password@` of a URL's authority, from the authority's start to just
+ * after its last `@`. A backslash ends the authority only for a special scheme (or none
+ * written); for any other (`mqtt://user:pw\@host`) it is part of the userinfo. `/`, `?` and
+ * `#` end it for every scheme.
+ */
+function userinfoSpan(value: string): [number, number] | undefined {
+  const prefix = URL_PREFIX.exec(value);
+  if (!prefix) return undefined;
+  const special = prefix[1] === undefined || SPECIAL_SCHEMES.has(prefix[1].toLowerCase());
+  const start = prefix[0].length;
+  let end = start;
+  while (end < value.length) {
+    const character = value[end];
+    if (character === "/" || character === "?" || character === "#" || (special && character === "\\")) break;
+    end += 1;
+  }
+  const at = value.slice(start, end).lastIndexOf("@");
+  return at < 0 ? undefined : [start, start + at + 1];
+}
 
 /**
  * Strip `user:pass@` from a URL for display, and nothing else.
@@ -111,26 +138,36 @@ const URL_AUTHORITY = /^((?:[A-Za-z][A-Za-z0-9+.-]*:)?\/\/)([^/?#]*)/;
  * `@`), so the host is kept as written: an IPv6 address keeps its brackets, a
  * port that is no number or an empty host does not make the value unparseable
  * (and so unredacted), and `user:pw@:8443` loses `user:pw@` too. The query and
- * the fragment are kept as written. A URL has a scheme (`https://user:pw@host`)
- * or is a scheme-less network-path reference (`//user:pw@host`); anything else,
- * and a URL with no userinfo, is returned exactly as it was given, so
- * credential-free URLs keep their spelling (no trailing-slash churn).
- * Matches thalovant-python-sdk 0.14.2's `_redact_credentials`.
+ * the fragment are kept as written. A copy without tabs and newlines is read too, as the URL
+ * parser drops them: it only locates the credentials, and the cut is made in the original text,
+ * so a newline in the path stays. A value with no userinfo, or that is no URL, is returned
+ * exactly as it was given, so credential-free URLs keep their spelling (no trailing-slash
+ * churn). Matches thalovant-python-sdk 0.14.2's `_redact_credentials`.
  */
 export function redactUrlUserinfo(value: string): string {
-  const match = URL_AUTHORITY.exec(value);
-  if (match) {
-    const at = match[2].lastIndexOf("@");
-    if (at >= 0) return match[1] + match[2].slice(at + 1) + value.slice(match[0].length);
+  const span = userinfoSpan(value);
+  if (span) return value.slice(0, span[0]) + value.slice(span[1]);
+  if (/[\t\n\r]/.test(value)) {
+    let squeezed = "";
+    const origin: number[] = [];
+    for (let at = 0; at < value.length; at += 1) {
+      const character = value[at];
+      if (character === "\t" || character === "\n" || character === "\r") continue;
+      squeezed += character;
+      origin.push(at);
+    }
+    origin.push(value.length);
+    const found = userinfoSpan(squeezed);
+    if (found) return value.slice(0, origin[found[0]]) + value.slice(origin[found[1]]);
   }
   return redactParsedUserinfo(value);
 }
 
 /**
- * The spellings the fast path above does not read but `new URL` accepts and normalises:
- * `https:/user:pw@host` (one slash), `https:\\user:pw@host` (backslashes), a tab or newline
- * inside the scheme. When the parser finds a username or a password, both are removed and
- * the URL is returned as the parser writes it; anything else is returned as given.
+ * The spellings the span above does not read but `new URL` accepts and normalises, such as
+ * `https:user:pw@host` (no slash at all). When the parser finds a username or a password,
+ * both are removed and the URL is returned as the parser writes it; anything else is returned
+ * as given.
  */
 function redactParsedUserinfo(value: string): string {
   let url: URL;

@@ -1,5 +1,13 @@
 # Maintenance report
 
+## 2026-12-14 - Redaction by scheme, from the original text (0.13.10)
+
+CodeRabbit on thalovant-rust-sdk #108 found two gaps in the shared redaction approach; this SDK had both. `redactUrlUserinfo()` (`src/redact.ts`) now finds the userinfo span with a scheme-aware authority (`userinfoSpan()`: a backslash is a boundary only for special schemes) and, for the retry without tabs and newlines, cuts from the original text instead of rewriting the URL. `new URL` stays as the last resort for spellings with no slash. Tests: `test/parity-0-14-2.test.ts`. `contracts/sdk-parity.json` carries the new hashes.
+
+Verification: `npm test` passes (1122 tests, 1121 passed, 1 skipped); `check-sdk-parity.py --consumer thalovant-node-sdk` verifies.
+
+Transparency Report: AI model Claude Sonnet 5.5; actions: wrote the change and its tests, updated the parity file and docs; oversight: PR review and CI.
+
 ## 2026-12-14 - Redaction reads the URL parser's lenient spellings (0.13.9)
 
 CodeRabbit on #123 (https://github.com/thalovant/thalovant-node-sdk/pull/123#discussion_r4919945152): the new
