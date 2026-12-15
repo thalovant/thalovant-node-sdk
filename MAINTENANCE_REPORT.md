@@ -1,5 +1,13 @@
 # Maintenance report
 
+## 2026-12-15: records Python reference 1d789d9a59ea
+
+Changed: `contracts/sdk-parity.json` only. Python now also reads `defaultPort` (thalovant-python-sdk #129); this SDK already defaults to 5679 and reads every spelling, so its behavior is unchanged.
+
+Verification: `check-sdk-parity.py --release` over all eight consumers.
+
+Transparency Report: AI model Claude Sonnet 5.5 (Claude Code). Actions: read the port default and aliases in this SDK, appended the digest. Oversight: decision confirmed by the owner; PR review and CI.
+
 ## 2026-12-15: records Python reference 1e106dbdbdbb
 
 Changed: `contracts/sdk-parity.json` only (reference digest appended). The Python SDK now removes the password from `https:user:pw@host` (thalovant-python-sdk #128); this SDK's behavior is unchanged and was checked against the same form.
