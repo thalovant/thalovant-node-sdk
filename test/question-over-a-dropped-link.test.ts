@@ -236,3 +236,27 @@ test("a session waits for its link to come back", async t => {
   }
   assert.deepEqual(hub.questions, ["one", "two"]);
 });
+
+test("a redial that hangs does not outlast the question's window", async t => {
+  const { hub, identity, noiseStateDir } = await setUp(t);
+  let dials = 0;
+  let firstClient: ThalovantClient | undefined;
+  const session = new HubSession(async () => {
+    dials += 1;
+    if (dials === 1) {
+      firstClient = clientFor(t, identity, noiseStateDir);
+      await firstClient.connect();
+      return firstClient;
+    }
+    if (dials === 2) throw new ThalovantConnectionError("refused");
+    return new Promise<never>(() => undefined);
+  }, { warm: false });
+  assert.equal((await session.ask("one", { timeoutMs: 5000 })).text, "You said one");
+  await hub.goAway();
+  await noticed(firstClient!);
+  const started = performance.now();
+  await assert.rejects(() => session.ask("stuck", { timeoutMs: 30_000 }), /not back in time/);
+  assert.ok(performance.now() - started < 7500);
+  assert.equal(dials, 3);
+  assert.deepEqual(hub.questions, ["one"]);
+});

@@ -182,7 +182,7 @@
         "src/noise-store.ts": "03fefa0f4a6bd96d2b8d6267e1484a0705ba4f4f5cdf4eecae08355e64f9a447",
         "src/noise.ts": "859754e8db0a40f932d146eca48ec7e5f52f8444847f5b8396291473fda9fc26",
         "src/rich.ts": "79fbed3f733dfef47825ca5f376934de67ad7249a821bcd001db269303f37b8e",
-        "src/session.ts": "60ab4843233ad9be9a48f14298d24b4067bd8f76b32e4a4ebd3f1c9b5b8cc061",
+        "src/session.ts": "825da9fa7d78250db7d3bc6b731a5a22abbf15153a52eeb953261f987f7ee31d",
         "src/transport-core.ts": "725267928d463b48f7d8075ce0792dc71833f336d06ceddb2bfb5979599b15f1",
         "src/transport-mqtt.ts": "3ed2a66626af3ffe7ff27d154a4d1ab5d203f78fa94cf362f6227471ac7166db"
       },
@@ -254,7 +254,7 @@
       "implementation": {
         "src/errors.ts": "aef82b076e343205de6f3c5f6d713c21c3d7eaeda19d777f4c53233d421c367a",
         "src/noise-store.ts": "03fefa0f4a6bd96d2b8d6267e1484a0705ba4f4f5cdf4eecae08355e64f9a447",
-        "src/session.ts": "60ab4843233ad9be9a48f14298d24b4067bd8f76b32e4a4ebd3f1c9b5b8cc061",
+        "src/session.ts": "825da9fa7d78250db7d3bc6b731a5a22abbf15153a52eeb953261f987f7ee31d",
         "src/transport-core.ts": "725267928d463b48f7d8075ce0792dc71833f336d06ceddb2bfb5979599b15f1",
         "src/transport-mqtt.ts": "3ed2a66626af3ffe7ff27d154a4d1ab5d203f78fa94cf362f6227471ac7166db"
       },
@@ -310,7 +310,7 @@
         "src/client.ts": "2a2d2fcfd6830e43a891300e3c84408e43f3e13c7a37a8381fe63e3d2d8c6f89",
         "src/errors.ts": "aef82b076e343205de6f3c5f6d713c21c3d7eaeda19d777f4c53233d421c367a",
         "src/refusal.ts": "b691a17793e8e837e59fb7301f0dad20797e297e9104e59b80be4b5b08aca235",
-        "src/session.ts": "60ab4843233ad9be9a48f14298d24b4067bd8f76b32e4a4ebd3f1c9b5b8cc061"
+        "src/session.ts": "825da9fa7d78250db7d3bc6b731a5a22abbf15153a52eeb953261f987f7ee31d"
       },
       "reason": "refusalBelongsToAsk() and failureError() in src/refusal.ts, used by ask() in client.ts, which counts asks, queries and fire-and-forget utterances inside the shared grace window -- recorded once connected and immediately before the publish, and kept when the publish rejects. Both helpers are exported so thalovant-mcp can run the same vectors against the version it resolves. Run against the shared refusal vectors plus five end-to-end asks over a fake transport. An ask or query the hub finishes without speaking rejects with ThalovantNoReplyError, a ThalovantTimeoutError raised only on the hub's own end of turn (with no speech, no failure event and no end of turn the deadline is a plain timeout), and HubSession keeps its link on it; the handled turn's conversation state is recorded in the listener, before the error; run against the shared no-reply vectors.",
       "status": "required",
@@ -348,8 +348,8 @@
     "session": {
       "implementation": {
         "src/link-keeping.ts": "466a3be7135437eeac402b7966da488fed753c01fd6da8ec969384ba605ac100",
-        "src/session.ts": "60ab4843233ad9be9a48f14298d24b4067bd8f76b32e4a4ebd3f1c9b5b8cc061",
-        "src/question.ts": "d8a6be5b1a8fa23eb7f73c842aeca7657a1b80638c8689686265546a04b273f3"
+        "src/session.ts": "825da9fa7d78250db7d3bc6b731a5a22abbf15153a52eeb953261f987f7ee31d",
+        "src/question.ts": "3b46d77638bdf37e6a47509473b8f8cdf0f43b41477e913b1fd2bebecc0e21e1"
       },
       "reason": "Applicable public behavior is implemented and exercised by the named regression suites and shared fixtures. The connected-client factory owns failed connection cleanup; Python performs that dial internally and retains failed retirement before replacement. HubSession.run() keeps the link by the policy (HubSessionPolicy, now defined in src/link-keeping.ts beside LinkSupervisor, whose decisions run() follows: probe cadence, retry ladder, a settle window that reads a close right after the handshake as a refusal, refusalGraceSeconds before ThalovantHubRefusedError, and a stop at once on ThalovantHubKeyChangedError), exercised in test/home-link.test.ts and test/link-keeping-vectors.test.ts.",
       "status": "required",
@@ -357,7 +357,7 @@
         "test/home-link.test.ts": "a976739d16bffac8611f2bfbefc243ddb0da68662e94cdc4f8e8a956ab0eebae",
         "test/link-keeping-vectors.test.ts": "2d53e5a17c886c786a45a6a611f47734bd67b7d7c4bee56f1e8f592ab575c0fd",
         "test/session.test.ts": "d1d5ae8e76469dc534233859de5de37ce92f308d050646d3551f5a06279ee56b",
-        "test/question-over-a-dropped-link.test.ts": "d9d9aefe0e1370b4b3ef619cc020d2dc5c74ebc543619471a9736737ea5b7662"
+        "test/question-over-a-dropped-link.test.ts": "c5702c22a57f03823f6d203f63679b907e7f21ea7dd207ecdf188447f4135dee"
       }
     }
   },
@@ -398,7 +398,7 @@
     "2638e2de626f227fcb0b2f1e63b536276b8b63ed767a1183c7ddaa2072b4d6b2",
     "1e106dbdbdbb49734a0bc037d27855efd9301115666ac48e85028bf5de5bbedb",
     "1d789d9a59eaa6ab00e820e34ffaf8099d5f4376db46d113998e88fb7dba8f03",
-    "49aae48517f6653d6219d47adbbb429ff17da9a6d66170442f695f8c1f9804ed"
+    "74308d18b1bf2cec7f93133325c62b5076f53ddbc8c16c00f1d332d7ec34879d"
   ],
   "schema_version": 1
 }

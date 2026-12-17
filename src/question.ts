@@ -19,6 +19,8 @@ import {
 export const QUESTION_WINDOW_MS = 6_000;
 /** The pause before each new look for the link; the last one repeats. */
 const PAUSES_MS = [250, 500, 1_000, 1_500, 2_000];
+/** How long before the window ends the last look is made, so a link back late is still used. */
+const LAST_LOOK_MS = 250;
 /** A pause is slept in slices, so that close() and an abort end it promptly. */
 const SLICE_MS = 50;
 
@@ -58,8 +60,9 @@ export class QuestionWait {
    * returns early, true, when `stopped` says so.
    */
   async pause(stopped: () => boolean): Promise<boolean> {
-    const length = PAUSES_MS[Math.min(this.looks, PAUSES_MS.length - 1)];
-    if (length >= this.remaining()) return false;
+    const latest = this.remaining() - LAST_LOOK_MS;
+    if (latest <= 10) return false;
+    const length = Math.min(PAUSES_MS[Math.min(this.looks, PAUSES_MS.length - 1)], latest);
     this.looks += 1;
     const until = performance.now() + length;
     while (!stopped() && performance.now() < until) {

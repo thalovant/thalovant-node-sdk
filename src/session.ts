@@ -8,6 +8,7 @@ import {
   ThalovantClientKeyRejectedError,
   ThalovantConnectionError,
   ThalovantHubKeyChangedError,
+  ThalovantTimeoutError,
   ThalovantHubRefusedError,
   ThalovantNoReplyError,
   ThalovantRuntimeError,
@@ -100,6 +101,8 @@ export class HubSession {
   // Whether this session has had a link since a question last waited for one
   // in vain: only then does a question wait for the link (question.ts).
   private linkProven = false;
+  /** An attempt to connect that is under way; it can outlast the question that started it. */
+  private dialing: Promise<HubSessionClient> | undefined;
   private subscriptions = new Map<
     symbol,
     { name: string; handler: EventHandler; bound?: ThalovantSubscription }
@@ -234,7 +237,36 @@ export class HubSession {
     }
     await this.cleanup();
   }
-  private async ensure(settle = false): Promise<HubSessionClient> {
+  private ensure(settle = false): Promise<HubSessionClient> {
+    if (this.dialing) return this.dialing;
+    const attempt = this.ensureOnce(settle).finally(() => {
+      if (this.dialing === attempt) this.dialing = undefined;
+    });
+    this.dialing = attempt;
+    return attempt;
+  }
+  /**
+   * `ensure`, waited for no longer than `wait` has left. A handshake can take
+   * its whole timeout to fail; one that outlasts the question runs on, and the
+   * client it makes is held for the next call.
+   */
+  private async ensureWithin(wait: QuestionWait): Promise<HubSessionClient> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      return await Promise.race([
+        this.ensure(),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => {
+            if (wait.whole) this.linkProven = false;
+            reject(new ThalovantTimeoutError(NOT_BACK_IN_TIME));
+          }, wait.remaining());
+        }),
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  private async ensureOnce(settle: boolean): Promise<HubSessionClient> {
     if (this.closed)
       throw new ThalovantConnectionError("Hub session is closed");
     await this.cleanup();
@@ -340,7 +372,7 @@ export class HubSession {
       for (;;) {
         let client: HubSessionClient;
         try {
-          client = await this.ensure();
+          client = await (wait ? this.ensureWithin(wait) : this.ensure());
         } catch (error) {
           if (stopped() || !this.linkProven || !worthWaitingFor(error)) throw error;
           wait ??= new QuestionWait(deadline);
