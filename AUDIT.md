@@ -1,5 +1,9 @@
 # Audit
 
+## 2026-12-17 - Fixed: a question was lost to a short disconnect; open: one written to a dying link
+
+A question asked while the link was down, or whose link died before its first byte, failed at once (`ThalovantClient.ask()` (`src/client.ts`, `src/question.ts`); `test/question-over-a-dropped-link.test.ts`). Fixed by a bounded wait. Still open by design: a question written to a connection that is already dead but not yet known to be, or cut mid-answer, fails and is not resent, because nothing says whether the hub ran it.
+
 ## 2026-12-14 - Fixed in 0.13.10: redaction rewrote the URL and over-cut at a backslash
 
 `redactUrlUserinfo()` (`src/redact.ts`) let the authority run through a backslash, so `https://user:pw@host\path@x` lost its host, and its tab/newline retry went through `new URL`, which removed a newline from the path. Now scheme-aware and cut from the original text (`test/parity-0-14-2.test.ts`).

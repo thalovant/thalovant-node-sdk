@@ -1,3 +1,4 @@
+import { NOT_BACK_IN_TIME, NotSentError, QuestionWait, worthWaitingFor } from "./question.js";
 import { replyClaimMetadata } from "./events.js";
 import {
   EVENT_AUDIO_QUEUE,
@@ -96,6 +97,12 @@ export class ThalovantClient {
   /** When each fire-and-forget utterance went out; see utterancesInFlight(). */
   private readonly untrackedSends: number[] = [];
   private connected = false;
+  // Whether this client has had a link since it was last closed and since a
+  // question last waited for one in vain. Only then does a question wait for
+  // the link: a hub that was away all along is said at once (question.ts).
+  private linkProven = false;
+  /** Counts close() calls: each ends the questions waiting for a link. */
+  private closes = 0;
   // Retain timed-out work until both its connect and cleanup settle. A later
   // call may time out waiting here, but may never race an abandoned session.
   private lifecycle: Promise<void> = Promise.resolve();
@@ -192,6 +199,7 @@ export class ThalovantClient {
           const ready = this.transport.healthcheck();
           if (ready.connected && ready.handshakeComplete) {
             this.connected = true;
+            this.linkProven = true;
             resolve();
             return;
           }
@@ -242,6 +250,8 @@ export class ThalovantClient {
 
   /** Cancel pending connects and close within a caller budget (default 6000ms). */
   async close(timeoutMs?: number): Promise<void> {
+    this.closes += 1;
+    this.linkProven = false;
     this.connected = false;
     this.lifecycleGeneration += 1;
     this.cancelConnect?.();
@@ -679,8 +689,34 @@ export class ThalovantClient {
       this.continueConversation(this.contextWithIdentityMetadata(requestContext(options.context, options) ?? {}), sessionId),
       { sessionId, siteId: this.identity.siteId, lang, requestId },
     );
+    // A link that was up and dropped is waited for, briefly: see question.ts.
+    let wait: QuestionWait | undefined;
+    const closes = this.closes;
+    const stopped = (): boolean => this.closes !== closes || options.signal?.aborted === true;
+    /** Come back with a link to send on, or throw why there is none. `cause` is what failed already. */
+    const reachLink = async (cause?: unknown): Promise<void> => {
+      let failure = cause;
+      for (;;) {
+        if (failure !== undefined) {
+          if (stopped() || !this.linkProven || !worthWaitingFor(failure)) throw failure;
+          wait ??= new QuestionWait(deadline);
+          if (!(await wait.pause(stopped))) {
+            if (wait.whole) this.linkProven = false;
+            throw failure;
+          }
+          if (options.signal?.aborted) throw operationAbortedError();
+          if (stopped()) throw failure;
+        }
+        try {
+          await this.connect(Math.max(1, wait ? wait.remaining() : deadline - performance.now()), options.signal);
+          return;
+        } catch (error) {
+          failure = error;
+        }
+      }
+    };
     try {
-      await this.connect(Math.max(1, deadline - performance.now()), options.signal);
+      await reachLink();
     } catch (error) {
       if (error instanceof ThalovantConnectionError && error.cause instanceof ThalovantTimeoutError) throw timeoutError();
       throw error;
@@ -785,11 +821,22 @@ export class ThalovantClient {
     try {
       // Retain/observe the transport's write even when collection expires.
       // Cancellation cannot retract an already published application request.
-      void Promise.resolve().then(() => {
-        if (options.signal?.aborted) onAbort();
-        if (performance.now() >= deadline) complete();
-        if (terminal) return;
-        return this.transport.emitBus(EVENT_RECOGNIZER_LOOP_UTTERANCE, utterancePayload(prompt, lang), context);
+      void Promise.resolve().then(async () => {
+        for (;;) {
+          if (options.signal?.aborted) onAbort();
+          if (performance.now() >= deadline) complete();
+          if (terminal) return;
+          if (wait && wait.remaining() <= 0) throw new ThalovantConnectionError(NOT_BACK_IN_TIME);
+          try {
+            return await this.transport.emitBus(EVENT_RECOGNIZER_LOOP_UTTERANCE, utterancePayload(prompt, lang), context);
+          } catch (error) {
+            // Only a link that was gone before the first byte: anything else
+            // may have reached the hub, and is never sent again.
+            if (!(error instanceof NotSentError)) throw error;
+            this.connected = false;
+            await reachLink(error);
+          }
+        }
       }).catch(fail);
       await done;
       const effectiveFailure = failureEvent ?? (fragments.length === 0 ? softFailureEvent : undefined);

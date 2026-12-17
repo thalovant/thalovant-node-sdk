@@ -1,5 +1,13 @@
 # Maintenance report
 
+## 2026-12-17 - A question waits for a connection that dropped
+
+Before: a question asked while the link was down for a second or two (a hub restart, a wifi roam), or whose link died before its first byte went out, failed at once and was lost. Now `ThalovantClient.ask()` (`src/client.ts`, `src/question.ts`) and `HubSession.ask()` (`src/session.ts`) wait for the link, at most 6 s, and send it then. Nothing is sent again once any byte of it may have been written: the hub does not deduplicate by request id, and a second copy could switch a light twice or set two timers.
+
+Verification: `test/question-over-a-dropped-link.test.ts` cuts a real local connection (down for a while, dead before the first byte, dead after the question arrived, never back), plus the full test suite. `contracts/sdk-parity.json` records Python reference `49aae48517f6` and the new evidence hashes. Not tried against a production hub or on a device.
+
+Transparency Report: AI model Claude Sonnet 5.5 (Claude Code). Actions: implementation, tests and these notes. Oversight: task delegated by the owner; CI on the PR; no line-by-line human review before merge.
+
 ## 2026-12-15: records Python reference 1d789d9a59ea
 
 Changed: `contracts/sdk-parity.json` only. Python now also reads `defaultPort` (thalovant-python-sdk #129); this SDK already defaults to 5679 and reads every spelling, so its behavior is unchanged.

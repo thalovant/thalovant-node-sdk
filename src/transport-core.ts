@@ -1,3 +1,4 @@
+import { NotSentError } from "./question.js";
 import { base64FromUtf8, base64ToBytes, bytesToBase64, bytesToHex, hexToBytes, utf8Decode, utf8Encode } from "./bytes.js";
 import { DEFAULT_USER_AGENT } from "./constants.js";
 import {
@@ -990,19 +991,27 @@ export class HiveMindHttpTransport extends EventTarget {
 
   async sendHiveMessage(message: HiveMessage, _encrypt = true, options?: SendOptions): Promise<void> {
     const session = this.session;
-    if (!this.connected || !session) throw new ThalovantConnectionError("Refusing to send before the v3 Noise session is established.");
+    if (!this.connected || !session) throw new NotSentError("Refusing to send before the v3 Noise session is established.");
     const epoch = this.connectionEpoch;
     const serialized = utf8Encode(JSON.stringify(message));
     const send = this.sendChain.then(async () => {
       // Withdrawn while queued: nothing was encrypted, so the session's nonce
       // has not moved and the next frame is unaffected.
       if (options?.signal?.aborted) throw withdrawnError();
-      if (epoch !== this.connectionEpoch || session !== this.session) throw new ThalovantConnectionError("Noise session changed before send.");
+      if (epoch !== this.connectionEpoch || session !== this.session) throw new NotSentError("Noise session changed before send.");
       try {
+        let written = false;
         for (const frame of session.encryptMessage(serialized, true)) {
           this.assertConnection(epoch);
           if (session !== this.session) throw new ThalovantConnectionError("Noise session changed during send.");
-          await this.sendNoiseFrame(frame);
+          try {
+            await this.sendNoiseFrame(frame);
+          } catch (error) {
+            // Part of the message is out: no longer "not sent".
+            if (written && error instanceof NotSentError) throw new ThalovantConnectionError(error.message);
+            throw error;
+          }
+          written = true;
           this.assertConnection(epoch);
         }
       } catch (error) {
@@ -1163,7 +1172,7 @@ export class HiveMindWSSTransport extends HiveMindHttpTransport {
 
   protected override async sendNoiseFrame(frame: Uint8Array): Promise<void> {
     const socket = this.socket;
-    if (!socket?.isOpen) throw new ThalovantConnectionError("HiveMind WSS transport is not connected.");
+    if (!socket?.isOpen) throw new NotSentError("HiveMind WSS transport is not connected.");
     await sendSocketPayload(socket, frame, this.sendTimeoutMs);
   }
 
