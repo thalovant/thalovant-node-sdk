@@ -89,3 +89,9 @@
 - **Problem:** `JSON.stringify(identity)`, `JSON.stringify(apiToken)` and `JSON.stringify(deviceAuthorization)` keep their secrets (a documented way to store them) and `login()` returns the API's raw token record; one stray `JSON.stringify` in a log line prints a token.
 - **Proposal:** make `toJSON()` redact and add an explicit `toPersistedJSON()` / `asObject({ includeSecrets: true })` for storage, in a minor release with a migration note.
 - **Impact:** removes the last silent route to a printed secret; a breaking change for callers that store with `JSON.stringify`.
+
+## Hub-side deduplication of questions by request id
+
+- **Problem:** a question cut after its first byte cannot be resent safely, because the hub would run a second copy (a light switched twice, two timers).
+- **Proposal:** the hub remembers the `request_id` of each utterance it dispatched for a minute and drops a repeat, and says so in its HELLO; only then may the SDKs resend a written question.
+- **Impact:** medium effort, hub and all SDKs; closes the remaining case.

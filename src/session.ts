@@ -1,3 +1,4 @@
+import { NOT_BACK_IN_TIME, QuestionWait, worthWaitingFor } from "./question.js";
 import {
   ThalovantClient,
   ThalovantSubscription,
@@ -7,6 +8,7 @@ import {
   ThalovantClientKeyRejectedError,
   ThalovantConnectionError,
   ThalovantHubKeyChangedError,
+  ThalovantTimeoutError,
   ThalovantHubRefusedError,
   ThalovantNoReplyError,
   ThalovantRuntimeError,
@@ -96,6 +98,11 @@ export class HubSession {
   private warming?: Promise<void>;
   private active = false;
   private closed = false;
+  // Whether this session has had a link since a question last waited for one
+  // in vain: only then does a question wait for the link (question.ts).
+  private linkProven = false;
+  /** An attempt to connect that is under way; it can outlast the question that started it. */
+  private dialing: Promise<HubSessionClient> | undefined;
   private subscriptions = new Map<
     symbol,
     { name: string; handler: EventHandler; bound?: ThalovantSubscription }
@@ -230,7 +237,36 @@ export class HubSession {
     }
     await this.cleanup();
   }
-  private async ensure(settle = false): Promise<HubSessionClient> {
+  private ensure(settle = false): Promise<HubSessionClient> {
+    if (this.dialing) return this.dialing;
+    const attempt = this.ensureOnce(settle).finally(() => {
+      if (this.dialing === attempt) this.dialing = undefined;
+    });
+    this.dialing = attempt;
+    return attempt;
+  }
+  /**
+   * `ensure`, waited for no longer than `wait` has left. A handshake can take
+   * its whole timeout to fail; one that outlasts the question runs on, and the
+   * client it makes is held for the next call.
+   */
+  private async ensureWithin(wait: QuestionWait): Promise<HubSessionClient> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      return await Promise.race([
+        this.ensure(),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => {
+            if (wait.whole) this.linkProven = false;
+            reject(new ThalovantTimeoutError(NOT_BACK_IN_TIME));
+          }, wait.remaining());
+        }),
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  private async ensureOnce(settle: boolean): Promise<HubSessionClient> {
     if (this.closed)
       throw new ThalovantConnectionError("Hub session is closed");
     await this.cleanup();
@@ -246,6 +282,7 @@ export class HubSession {
         if (this.closed)
           throw new ThalovantConnectionError("Hub session is closed");
         this.client = fresh;
+        this.linkProven = true;
         this.nextRetry = 0;
         this.wait = this.policy.retrySeconds;
         this.setState(true);
@@ -299,10 +336,13 @@ export class HubSession {
     });
     if (!this.held) await this.warm();
   }
-  private call<T>(fn: (client: HubSessionClient) => Promise<T>): Promise<T> {
+  private call<T>(
+    fn: (client: HubSessionClient) => Promise<T>,
+    obtain: () => Promise<HubSessionClient> = () => this.ensure(),
+  ): Promise<T> {
     return this.exclusive(async () => {
       if (this.client && !alive(this.client)) await this.drop();
-      const client = await this.ensure();
+      const client = await obtain();
       try {
         return await fn(client);
       } catch (error) {
@@ -313,10 +353,44 @@ export class HubSession {
       }
     });
   }
+  /**
+   * `client.ask` on a live link. A question asked while a link that was up is
+   * down waits for the link to come back, for up to six seconds and never past
+   * `timeoutMs`, and is then sent. One that may have reached the hub is never
+   * sent again.
+   */
   ask(
     ...args: Parameters<HubSessionClient["ask"]>
   ): ReturnType<HubSessionClient["ask"]> {
-    return this.call((c) => c.ask(...args));
+    const [text, options] = args;
+    let asked = options;
+    return this.call((c) => c.ask(text, asked), async () => {
+      const timeoutMs = options?.timeoutMs ?? 12_000;
+      const deadline = performance.now() + timeoutMs;
+      const stopped = (): boolean => this.closed || options?.signal?.aborted === true;
+      let wait: QuestionWait | undefined;
+      for (;;) {
+        let client: HubSessionClient;
+        try {
+          client = await (wait ? this.ensureWithin(wait) : this.ensure());
+        } catch (error) {
+          if (stopped() || !this.linkProven || !worthWaitingFor(error)) throw error;
+          wait ??= new QuestionWait(deadline);
+          if (!(await wait.pause(stopped))) {
+            if (wait.whole) this.linkProven = false;
+            throw error;
+          }
+          if (options?.signal?.aborted) throw abortError();
+          if (this.closed) throw error;
+          continue;
+        }
+        if (wait) {
+          if (wait.remaining() <= 0) throw new ThalovantConnectionError(NOT_BACK_IN_TIME);
+          asked = { ...options, timeoutMs: Math.max(1, deadline - performance.now()) };
+        }
+        return client;
+      }
+    });
   }
   emit(...args: Parameters<HubSessionClient["emit"]>): Promise<void> {
     return this.call((c) => c.emit(...args));
