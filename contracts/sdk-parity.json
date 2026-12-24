@@ -20,7 +20,7 @@
     },
     "binary": {
       "implementation": {
-        "src/client.ts": "38c048c82c7d8e895a5d546d35998885468278225ab472df8ad1f95ecc2b3b34",
+        "src/client.ts": "0ae0936f7e7eb67ee1866852674b76b7d9e26db154bbdec9f79055cb43e3938d",
         "src/events.ts": "461177330c93685b07937ab2d5577ad4a29c4214690659ae877b8e2a49cbd752",
         "src/platform/browser.ts": "3feda8e53d2063092f7d09bab64cc16f60c331e872e0ea259fc423d0fe071ef7",
         "src/platform/node.ts": "858280cb4f5622c85ebbb8f2e673eac9014f5f8c21e9d21ebdbedf841c06f4b0",
@@ -142,7 +142,7 @@
     },
     "conversation": {
       "implementation": {
-        "src/client.ts": "38c048c82c7d8e895a5d546d35998885468278225ab472df8ad1f95ecc2b3b34",
+        "src/client.ts": "0ae0936f7e7eb67ee1866852674b76b7d9e26db154bbdec9f79055cb43e3938d",
         "src/events.ts": "461177330c93685b07937ab2d5577ad4a29c4214690659ae877b8e2a49cbd752"
       },
       "reason": "carryConversation() and the client's per-session memory, run against the shared conversation vectors.",
@@ -174,7 +174,7 @@
     },
     "home-link": {
       "implementation": {
-        "src/client.ts": "38c048c82c7d8e895a5d546d35998885468278225ab472df8ad1f95ecc2b3b34",
+        "src/client.ts": "0ae0936f7e7eb67ee1866852674b76b7d9e26db154bbdec9f79055cb43e3938d",
         "src/errors.ts": "aef82b076e343205de6f3c5f6d713c21c3d7eaeda19d777f4c53233d421c367a",
         "src/events.ts": "461177330c93685b07937ab2d5577ad4a29c4214690659ae877b8e2a49cbd752",
         "src/home.ts": "8a83815a8ae578658908ff8c18edddc973bf20bd1428db3569a7ebbb32e0d308",
@@ -291,7 +291,7 @@
     },
     "mesh": {
       "implementation": {
-        "src/client.ts": "38c048c82c7d8e895a5d546d35998885468278225ab472df8ad1f95ecc2b3b34",
+        "src/client.ts": "0ae0936f7e7eb67ee1866852674b76b7d9e26db154bbdec9f79055cb43e3938d",
         "src/events.ts": "461177330c93685b07937ab2d5577ad4a29c4214690659ae877b8e2a49cbd752",
         "src/transport-core.ts": "725267928d463b48f7d8075ce0792dc71833f336d06ceddb2bfb5979599b15f1"
       },
@@ -307,7 +307,7 @@
     },
     "refusal": {
       "implementation": {
-        "src/client.ts": "38c048c82c7d8e895a5d546d35998885468278225ab472df8ad1f95ecc2b3b34",
+        "src/client.ts": "0ae0936f7e7eb67ee1866852674b76b7d9e26db154bbdec9f79055cb43e3938d",
         "src/errors.ts": "aef82b076e343205de6f3c5f6d713c21c3d7eaeda19d777f4c53233d421c367a",
         "src/refusal.ts": "b691a17793e8e837e59fb7301f0dad20797e297e9104e59b80be4b5b08aca235",
         "src/session.ts": "93f3bcc17d1a840200aa4527d6cae7d0eff9b7984b3ed3b3e51c9d8e85718332"
@@ -327,16 +327,16 @@
     },
     "runtime": {
       "implementation": {
-        "src/client.ts": "38c048c82c7d8e895a5d546d35998885468278225ab472df8ad1f95ecc2b3b34",
+        "src/client.ts": "0ae0936f7e7eb67ee1866852674b76b7d9e26db154bbdec9f79055cb43e3938d",
         "src/events.ts": "461177330c93685b07937ab2d5577ad4a29c4214690659ae877b8e2a49cbd752",
         "src/noise.ts": "859754e8db0a40f932d146eca48ec7e5f52f8444847f5b8396291473fda9fc26",
         "src/session.ts": "93f3bcc17d1a840200aa4527d6cae7d0eff9b7984b3ed3b3e51c9d8e85718332",
         "src/transport-core.ts": "725267928d463b48f7d8075ce0792dc71833f336d06ceddb2bfb5979599b15f1"
       },
-      "reason": "Applicable public behavior is implemented and exercised by the named regression suites and shared fixtures. HiveMind #251/#252 only changes the Python upstream client dispatcher; this consumer uses native single-dispatch transports (MCP delegates to the Node SDK), or caller-owned frame parsing in embedded C. No Python HiveMind bus dependency or slave-protocol reinjection exists here. Python now requires fixed upstream 1.1.9a1 and removes its identity-based suppression; equal independent native frames remain distinct. Reply claim metadata follows the Python string-ID contract, with first-seen ordering, case-sensitive fallback stages and legacy unstamped success. Invalid non-string stamps are ignored. Embedded C exposes bounded extraction and claim classification while its caller retains ordered IDs. A skill's own speak event may now assert `data.meta.thalovant_claimed === true` to positively claim a fallback-tier reply; `replyClaimMetadata` checks that first, only after the handled/ok/no-failure gate, so it can only turn a would-be false into true and a reply whose skill never sets it is judged exactly as before. The assertion scan is restricted to the skill's own `speak`/`ovos.utterance.speak` event (never the wider media-events set, and never another correlated event such as `ovos.utterance.handled` that this reply happens to carry with the same meta shape). A matching managed queue notice extends only the implicit ask budget once. Abort, hard timeout and no-replay are covered in ask-wait-deadlines and the encrypted socket tests.",
+      "reason": "Applicable public behavior is implemented and exercised by the named regression suites and shared fixtures. HiveMind #251/#252 only changes the Python upstream client dispatcher; this consumer uses native single-dispatch transports (MCP delegates to the Node SDK), or caller-owned frame parsing in embedded C. No Python HiveMind bus dependency or slave-protocol reinjection exists here. Python now requires fixed upstream 1.1.9a1 and removes its identity-based suppression; equal independent native frames remain distinct. Reply claim metadata follows the Python string-ID contract, with first-seen ordering, case-sensitive fallback stages and legacy unstamped success. Invalid non-string stamps are ignored. Embedded C exposes bounded extraction and claim classification while its caller retains ordered IDs. A skill's own speak event may now assert `data.meta.thalovant_claimed === true` to positively claim a fallback-tier reply; `replyClaimMetadata` checks that first, only after the handled/ok/no-failure gate, so it can only turn a would-be false into true and a reply whose skill never sets it is judged exactly as before. The assertion scan is restricted to the skill's own `speak`/`ovos.utterance.speak` event (never the wider media-events set, and never another correlated event such as `ovos.utterance.handled` that this reply happens to carry with the same meta shape). A matching managed queue notice extends only the implicit ask budget once. Abort, hard timeout and no-replay are covered in ask-wait-deadlines and the encrypted socket tests. After acknowledgement, a late write error cannot cause a resend. A closed socket releases a queued turn.",
       "status": "required",
       "tests": {
-        "test/ask-wait-deadlines.test.ts": "14765af910fe5b0fd66cf7f214a6f3b2f4a5c10db5c270685aa7d276974d607a",
+        "test/ask-wait-deadlines.test.ts": "3501071577c8bf3d2fc7619a8bd054523e14a2a32d922825e0c61bdd745f5539",
         "test/noise-transports.test.ts": "06ddd7ada87e9032c9c5f5de82576fdd848d555a955c143d77efb8617179c9a2",
         "test/python-parity.test.ts": "56de801601cbf7e6060c6504484b8ba66ef4092415e474cc37dfe49370c959c8",
         "test/question-over-a-dropped-link.test.ts": "356d854e8e07e48dfa43ecc0d750fbd356aca13f1d0ec91e2255b094cc45572e",

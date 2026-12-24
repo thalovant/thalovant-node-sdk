@@ -683,6 +683,8 @@ export class ThalovantClient {
     let canWait = options.waitForRecovery ?? (options.timeoutMs === undefined);
     let admitted = false;
     let budgetMs = timeoutMs;
+    let queued = false;
+    let monitor: ReturnType<typeof setInterval> | undefined;
     const replySettleMs = replyWindow(options.replySettleMs ?? this.replySettleMs);
     const emptyReplyWaitMs = replyWindow(options.emptyReplyWaitMs ?? this.emptyReplyWaitMs);
     if (options.signal?.aborted) throw operationAbortedError();
@@ -793,8 +795,18 @@ export class ThalovantClient {
         if (canWait && admitted && events.length === 0 && event.requestId === requestId
             && event.context?.thalovant_interim === true) {
           canWait = false;
-          deadline += 45_000;
-          budgetMs += 45_000;
+          queued = true;
+          const grace = Math.min(45_000, 2_147_483_647 - budgetMs);
+          deadline += grace;
+          budgetMs += grace;
+          // A queued turn is tied to this authenticated socket. Release the
+          // session for the next turn if that socket goes away.
+          monitor = setInterval(() => {
+            if (terminal || events.length) return;
+            if (stopped() || this.closedWhileConnecting()) {
+              fail(new ThalovantConnectionError("Hub disconnected while the question was queued."));
+            }
+          }, 250);
           clearTimeout(timer);
           timer = setTimeout(complete, Math.max(1, deadline - performance.now()));
         }
@@ -849,6 +861,8 @@ export class ThalovantClient {
             admitted = true;
             return await this.transport.emitBus(EVENT_RECOGNIZER_LOOP_UTTERANCE, utterancePayload(prompt, lang), context);
           } catch (error) {
+            // A matching queue acknowledgement outranks a late local write error.
+            if (queued) return;
             // Only a link that was gone before the first byte: anything else
             // may have reached the hub, and is never sent again.
             if (!(error instanceof NotSentError)) throw error;
@@ -899,6 +913,7 @@ export class ThalovantClient {
     } finally {
       terminal = true;
       clearTimeout(timer);
+      clearInterval(monitor);
       clearTimeout(phaseTimer);
       options.signal?.removeEventListener("abort", onAbort);
       // Removed unconditionally: this SDK guarantees no listener outlives an
