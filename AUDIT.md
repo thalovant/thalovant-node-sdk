@@ -106,3 +106,5 @@ Known issues, technical debt and review decisions, each tied to the code and the
 ## Open
 
 None recorded.
+
+**Managed hub recovery.** The recovery path accepts only a matching request ID with the explicit interim flag. It never sends a second command.

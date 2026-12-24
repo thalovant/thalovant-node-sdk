@@ -386,7 +386,7 @@ export class HubSession {
         }
         if (wait) {
           if (wait.remaining() <= 0) throw new ThalovantConnectionError(NOT_BACK_IN_TIME);
-          asked = { ...options, timeoutMs: Math.max(1, deadline - performance.now()) };
+          asked = { ...options, waitForRecovery: options?.waitForRecovery ?? (options?.timeoutMs === undefined), timeoutMs: Math.max(1, deadline - performance.now()) };
         }
         return client;
       }

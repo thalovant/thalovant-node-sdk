@@ -287,3 +287,31 @@ test("Ask ID reservation retires after cancellation and successful collection", 
     for (let index = 0; index < 2; index++) assert.equal((await sdk.ask("next", { requestId: "reused" })).text, "next");
   } finally { controller.abort(); await first.catch(() => undefined); await sdk.close(); }
 });
+
+for (const mode of ["matching", "unmarked", "foreign", "explicit", "aborted"]) {
+  test(`recovery progress respects the original question and cancellation: ${mode}`, async () => {
+    const peer = new Runtime();
+    const sdk = client(peer);
+    const stop = new AbortController();
+    peer.script = async p => {
+      const context = mode === "foreign" ? { request_id: "other" } : p.context;
+      p.reply("thalovant.runtime.waiting", "progress", { ...context, thalovant_interim: mode !== "unmarked" });
+      if (mode === "aborted") stop.abort();
+      await sleep(150);
+      p.reply("speak", "final");
+    };
+    try {
+      const answer = sdk.ask("lights", {
+        signal: stop.signal, timeoutMs: 80, ...(mode === "explicit" ? {} : { waitForRecovery: true }),
+      });
+      if (mode === "matching") {
+        const reply = await answer;
+        assert.equal(reply.text, "final");
+        assert.deepEqual(reply.events.map(e => e.name), ["speak"]);
+      } else if (mode === "aborted") await assert.rejects(answer, {name: "AbortError"});
+      else await assert.rejects(answer, ThalovantTimeoutError);
+      assert.equal(peer.sent, 1);
+      assert.equal(getEventListeners(peer, "bus").length, 0);
+    } finally { await sdk.close(); }
+  });
+}

@@ -33,6 +33,7 @@ class Hub {
   readonly questions: string[] = [];
   /** Cut the connection as soon as a question has arrived, unanswered. */
   cutOnQuestion = false;
+  holdMs = 0;
 
   async open(): Promise<void> {
     const server = new WebSocketServer({ host: "127.0.0.1", port: this.port });
@@ -54,6 +55,11 @@ class Hub {
           this.questions.push(text);
           if (this.cutOnQuestion) { socket.terminate(); continue; }
           const context = message.payload.context ?? {};
+          if (this.holdMs) {
+            peer.sendBus({ type: "thalovant.runtime.waiting", data: {}, context: { ...context, thalovant_interim: true } });
+            setTimeout(() => peer.sendBus({ type: "speak", data: { utterance: "back" }, context }), this.holdMs);
+            continue;
+          }
           peer.sendBus({ type: "speak", data: { utterance: `You said ${text}` }, context });
           peer.sendBus({ type: "ovos.utterance.handled", data: {}, context });
         }
@@ -259,4 +265,12 @@ test("a redial that hangs does not outlast the question's window", async t => {
   assert.ok(performance.now() - started < 7500);
   assert.equal(dials, 3);
   assert.deepEqual(hub.questions, ["one"]);
+});
+
+test("a queued answer survives the default 12s over an encrypted socket", async t => {
+  const { hub, identity, noiseStateDir } = await setUp(t);
+  const client = clientFor(t, identity, noiseStateDir);
+  hub.holdMs = 13_000;
+  assert.equal((await client.ask("ready?")).text, "back");
+  assert.deepEqual(hub.questions, ["ready?"]);
 });
