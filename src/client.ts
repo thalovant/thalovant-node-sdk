@@ -659,6 +659,8 @@ export class ThalovantClient {
     text: string,
     options: RequestContextOptions & {
       timeoutMs?: number;
+      /** Allow one 45s queue grace on matching hub recovery. Defaults on only without timeoutMs. */
+      waitForRecovery?: boolean;
       lang?: string;
       context?: EventContext;
       sessionId?: string;
@@ -677,11 +679,16 @@ export class ThalovantClient {
     const prompt = text.trim();
     if (!prompt) throw new Error("ask() requires a non-empty text prompt.");
     const timeoutMs = requestTimeout(options.timeoutMs);
-    const deadline = performance.now() + timeoutMs;
+    let deadline = performance.now() + timeoutMs;
+    let canWait = options.waitForRecovery ?? (options.timeoutMs === undefined);
+    let admitted = false;
+    let budgetMs = timeoutMs;
+    let queued = false;
+    let monitor: ReturnType<typeof setInterval> | undefined;
     const replySettleMs = replyWindow(options.replySettleMs ?? this.replySettleMs);
     const emptyReplyWaitMs = replyWindow(options.emptyReplyWaitMs ?? this.emptyReplyWaitMs);
     if (options.signal?.aborted) throw operationAbortedError();
-    const timeoutError = () => new ThalovantTimeoutError(`Hub did not finish handling the utterance within ${timeoutMs}ms.`);
+    const timeoutError = () => new ThalovantTimeoutError(`Hub did not finish handling the utterance within ${budgetMs}ms.`);
     const lang = options.lang ?? "en-us";
     const requestId = options.requestId ?? newRequestId();
     const sessionId = options.sessionId ?? newSessionId();
@@ -741,7 +748,7 @@ export class ThalovantClient {
     const complete = (): void => { if (!terminal) { terminal = true; finish(); } };
     const fail = (error: unknown): void => { if (!terminal) { terminal = true; reject(error); } };
     const onAbort = (): void => fail(operationAbortedError());
-    const timer = setTimeout(complete, Math.max(1, deadline - performance.now()));
+    let timer = setTimeout(complete, Math.max(1, deadline - performance.now()));
     const startWindow = (kind: "empty" | "settle", duration: number): void => {
       if (phase === kind) return;
       phase = kind;
@@ -782,6 +789,29 @@ export class ThalovantClient {
       }
       if (terminal) return;
       if (performance.now() >= deadline) { complete(); return; }
+      if (event.name === "thalovant.runtime.waiting") {
+        // One listener queue lifetime. Progress is neither speech nor a
+        // reason to reset a reply window or repeat the original command.
+        if (canWait && admitted && events.length === 0 && event.requestId === requestId
+            && event.context?.thalovant_interim === true) {
+          canWait = false;
+          queued = true;
+          const grace = Math.min(45_000, 2_147_483_647 - budgetMs);
+          deadline += grace;
+          budgetMs += grace;
+          // A queued turn is tied to this authenticated socket. Release the
+          // session for the next turn if that socket goes away.
+          monitor = setInterval(() => {
+            if (terminal || events.length) return;
+            if (stopped() || this.closedWhileConnecting()) {
+              fail(new ThalovantConnectionError("Hub disconnected while the question was queued."));
+            }
+          }, 250);
+          clearTimeout(timer);
+          timer = setTimeout(complete, Math.max(1, deadline - performance.now()));
+        }
+        return;
+      }
       if (!mediaBudget.accept(event)) return;
       switch (event.name) {
         case EVENT_AUDIO_QUEUE:
@@ -828,11 +858,15 @@ export class ThalovantClient {
           if (terminal) return;
           if (wait && wait.remaining() <= 0) throw new ThalovantConnectionError(NOT_BACK_IN_TIME);
           try {
+            admitted = true;
             return await this.transport.emitBus(EVENT_RECOGNIZER_LOOP_UTTERANCE, utterancePayload(prompt, lang), context);
           } catch (error) {
+            // A matching queue acknowledgement outranks a late local write error.
+            if (queued) return;
             // Only a link that was gone before the first byte: anything else
             // may have reached the hub, and is never sent again.
             if (!(error instanceof NotSentError)) throw error;
+            admitted = false;
             this.connected = false;
             await reachLink(error);
           }
@@ -849,7 +883,7 @@ export class ThalovantClient {
         // `handled` is set only by the hub's own end of turn, accepted inside
         // the deadline. The deadline ends the collection too, and that is a
         // hub that never said it finished.
-        if (handled) throw new ThalovantNoReplyError(`Hub handled the utterance but did not emit a speak reply within ${timeoutMs}ms.`);
+        if (handled) throw new ThalovantNoReplyError(`Hub handled the utterance but did not emit a speak reply within ${budgetMs}ms.`);
         throw timeoutError();
       }
       const replyText = fragments.join(" ");
@@ -879,6 +913,7 @@ export class ThalovantClient {
     } finally {
       terminal = true;
       clearTimeout(timer);
+      clearInterval(monitor);
       clearTimeout(phaseTimer);
       options.signal?.removeEventListener("abort", onAbort);
       // Removed unconditionally: this SDK guarantees no listener outlives an
@@ -1332,7 +1367,7 @@ export class ThalovantConversation {
     this.context = options.context ?? {};
   }
 
-  ask(text: string, options: RequestContextOptions & { timeoutMs?: number; lang?: string; context?: EventContext; requestId?: string; signal?: AbortSignal; replySettleMs?: number; emptyReplyWaitMs?: number } = {}): Promise<ThalovantReply> {
+  ask(text: string, options: RequestContextOptions & { timeoutMs?: number; waitForRecovery?: boolean; lang?: string; context?: EventContext; requestId?: string; signal?: AbortSignal; replySettleMs?: number; emptyReplyWaitMs?: number } = {}): Promise<ThalovantReply> {
     return this.client.ask(text, {
       ...options,
       lang: options.lang ?? this.lang,

@@ -287,3 +287,70 @@ test("Ask ID reservation retires after cancellation and successful collection", 
     for (let index = 0; index < 2; index++) assert.equal((await sdk.ask("next", { requestId: "reused" })).text, "next");
   } finally { controller.abort(); await first.catch(() => undefined); await sdk.close(); }
 });
+
+for (const mode of ["matching", "unmarked", "foreign", "explicit", "aborted"]) {
+  test(`recovery progress respects the original question and cancellation: ${mode}`, async () => {
+    const peer = new Runtime();
+    const sdk = client(peer);
+    const stop = new AbortController();
+    peer.script = async p => {
+      const context = mode === "foreign" ? { request_id: "other" } : p.context;
+      p.reply("thalovant.runtime.waiting", "progress", { ...context, thalovant_interim: mode !== "unmarked" });
+      if (mode === "aborted") stop.abort();
+      await sleep(150);
+      p.reply("speak", "final");
+    };
+    try {
+      const answer = sdk.ask("lights", {
+        signal: stop.signal, timeoutMs: 80, ...(mode === "explicit" ? {} : { waitForRecovery: true }),
+      });
+      if (mode === "matching") {
+        const reply = await answer;
+        assert.equal(reply.text, "final");
+        assert.deepEqual(reply.events.map(e => e.name), ["speak"]);
+      } else if (mode === "aborted") await assert.rejects(answer, {name: "AbortError"});
+      else await assert.rejects(answer, ThalovantTimeoutError);
+      assert.equal(peer.sent, 1);
+      assert.equal(getEventListeners(peer, "bus").length, 0);
+    } finally { await sdk.close(); }
+  });
+}
+
+test("queue acknowledgement wins over a late write error and never resends", async () => {
+  const peer = new Runtime();
+  const sdk = client(peer);
+  peer.script = async p => {
+    for (let i = 0; i < 2; i++)
+      p.reply("thalovant.runtime.waiting", "", { ...p.context, thalovant_interim: true });
+    setTimeout(() => p.reply("speak", "final"), 40);
+    throw new Error("late write error");
+  };
+  try {
+    const reply = await sdk.ask("go", { timeoutMs: 2_147_483_647, waitForRecovery: true });
+    assert.equal(reply.text, "final");
+    assert.equal(peer.sent, 1);
+  } finally { await sdk.close(); }
+});
+
+test("a disconnected queued turn releases the session promptly", async () => {
+  const peer = new Runtime();
+  const sdk = client(peer);
+  peer.script = async p => {
+    p.reply("thalovant.runtime.waiting", "", { ...p.context, thalovant_interim: true });
+    await sdk.close();
+  };
+  await assert.rejects(sdk.ask("go", { signal: AbortSignal.timeout(2000) }), /disconnected/);
+  assert.equal(peer.sent, 1);
+});
+
+test("progress after speech cannot prolong settlement", async () => {
+  const peer = new Runtime();
+  const sdk = client(peer);
+  peer.script = async p => {
+    p.reply("speak", "first");
+    p.reply("thalovant.runtime.waiting", "", { ...p.context, thalovant_interim: true });
+  };
+  try {
+    assert.equal((await bounded(sdk.ask("go", { replySettleMs: 20 }))).text, "first");
+  } finally { await sdk.close(); }
+});

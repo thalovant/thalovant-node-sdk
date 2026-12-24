@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.13.13 — Unreleased
+
+- By default, `ask()` waits 12 seconds. If a managed hub confirms it queued this question during recovery, the client allows up to 45 extra seconds once, without resending. A silent hub gets no extra time. Set `timeoutMs` for a fixed deadline. With an explicit deadline, set `waitForRecovery: true` only if you also want that extra time.
+
 ## 0.13.11 — Unreleased
 
 - **A question waits for a connection that dropped.** When the link was up and went down, `ThalovantClient.ask()` (`src/client.ts`, `src/question.ts`) waits for it to come back (at most 6 seconds, never past the caller's own timeout) and then sends the question, instead of failing it at once. The same when the link dies before the first byte of the question is written. A question of which any part may have reached the hub is never sent again, so a command cannot run twice. A hub that was never reached, a refused key and a changed hub key still fail at once. Same rule as the Python SDK (thalovant-python-sdk #130) and the Thalovant Mini. Tests: `test/question-over-a-dropped-link.test.ts`.

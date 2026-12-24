@@ -433,3 +433,5 @@ Four review threads were still open on merged pull requests. Each was checked ag
 - **AI Model**: Claude Opus 5.5.
 - **Actions Taken**: Read the four threads, then the review-body items, against the current code and tests; switched three test assertions to strict comparison; corrected the 0.3.0 CHANGELOG line about the connect default; added three files to the `listing` capability with their SHA-256 evidence; wrote the CHANGELOG entry, this report and `AUDIT.md`; replied on the threads.
 - **Oversight**: Run by an agent on the repository owner's request to handle every open CodeRabbit thread; merged through the normal CI gates. No package file changes, so `auto-release.yml` cuts no release.
+
+**Managed hub recovery.** Exercise the default wait, explicit timeouts and unrelated progress with test/ask-wait-deadlines.test.ts and the dropped-link socket tests.
