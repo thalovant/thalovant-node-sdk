@@ -115,7 +115,8 @@ try {
   sends something first. The message goes out at once; only the answer waits.
   Later connections (KK), HTTPS polling and a link already in use add no wait.
 - Calling `close()` while one waits makes it resolve at once, without the hub's
-  confirmation.
+  confirmation, when the message was written and the hub had not refused. A
+  refusal already read still rejects the call, and so does a write that failed.
 
 A hub that does not accept the connection closes it. The call then rejects, and
 the message is never written a second time:
@@ -143,8 +144,9 @@ Test for `ThalovantClientKeyRejectedError` first: it is a kind of
 
 `client.healthcheck()` is a snapshot and never waits. Right after the handshake
 its `connected` and `handshakeComplete` are true even on a link the hub is about
-to close; only `confirmed` says the hub holds the session. To wait for the hub's
-side, use `checkHealth()`:
+to close; only `confirmed` says the hub holds the session. Over MQTT even that
+says only that the handshake completed: a broker relays no close, so a refusal
+cannot be seen there. To wait for the hub's side, use `checkHealth()`:
 
 ```ts
 const health = await client.checkHealth(); // rejects with the refusal on a refused link

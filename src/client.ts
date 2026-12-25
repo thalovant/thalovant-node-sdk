@@ -319,9 +319,10 @@ export class ThalovantClient {
     const verdict = this.transport.sessionVerdict?.();
     if (verdict) {
       await this.verdictSettled(verdict, signal);
-      if (signal?.aborted) throw operationAbortedError();
+      // The hub's verdict stands, whatever the caller's signal did meanwhile.
       const refusal = verdict.refusal();
       if (refusal) throw refusal;
+      if (signal?.aborted) throw operationAbortedError();
     }
     const health = this.transport.healthcheck();
     if (health.connected && health.handshakeComplete && health.confirmed === false) {
@@ -336,7 +337,8 @@ export class ThalovantClient {
    * the verdict afterwards. Running out of time is not acceptance.
    */
   private verdictSettled(verdict: SessionVerdict, signal?: AbortSignal): Promise<void> {
-    if (verdict.settled) return Promise.resolve();
+    // A signal that aborted earlier (during the write, say) fires no event now.
+    if (verdict.settled || signal?.aborted) return Promise.resolve();
     return new Promise<void>((resolve) => {
       const done = (): void => {
         clearTimeout(timer);
@@ -379,8 +381,10 @@ export class ThalovantClient {
       // The close that refuses the session can land between the handshake and
       // the write, and then the write fails as "not connected". Why the link
       // stopped is the answer, once its reader has taken the close in.
+      // The caller's signal ends this wait too; the write's own error is then
+      // what is known, and says more than "aborted" would.
       if (verdict && error instanceof ThalovantConnectionError && !(error instanceof ThalovantHubRefusedError)) {
-        await this.verdictSettled(verdict);
+        await this.verdictSettled(verdict, signal);
         const refusal = verdict.refusal();
         if (refusal) throw refusal;
       }

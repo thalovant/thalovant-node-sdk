@@ -20,11 +20,11 @@
     },
     "binary": {
       "implementation": {
-        "src/client.ts": "92a76685a32b3b98df399c491bc7b0875adb132006ebfddb25dfb83d7c300fc8",
+        "src/client.ts": "9a1d640b9568854d67787d6eafdfbfc9b1cc08cd444bfe8994285350670fa04b",
         "src/events.ts": "461177330c93685b07937ab2d5577ad4a29c4214690659ae877b8e2a49cbd752",
         "src/platform/browser.ts": "3feda8e53d2063092f7d09bab64cc16f60c331e872e0ea259fc423d0fe071ef7",
         "src/platform/node.ts": "858280cb4f5622c85ebbb8f2e673eac9014f5f8c21e9d21ebdbedf841c06f4b0",
-        "src/transport-core.ts": "2363112ce8c4decf2096dceb66330f847fb1796167809091c458db2a6107d9c1",
+        "src/transport-core.ts": "79cb0311163cb320a340f9d73d95042e86a0e11bd1574c8563b11a9d24690cb2",
         "src/wire.ts": "c18644a51168e22c2cec2869dcc3f5fdd4d283cab878c8504a04129fb93f95c8"
       },
       "reason": "decodeHiveBinaryFrame branches on BINARY: four bits of payload type, then the clip itself, never parsed or inflated. onBinary() delivers it. A compressed part of any other frame -- its metadata or JSON payload -- inflates to at most 32 MiB (MAX_INFLATED_BYTES, zlib's maxOutputLength in src/platform/node.ts), and one that would inflate further, or is truncated, is refused; browsers refuse compressed parts outright. Run against the shared binary vectors and against binary-frames.json, which is hivemind-bus-client's own encoder output rather than a frame this SDK built for itself, and test/wire-limits.test.ts for the inflation cap.",
@@ -142,7 +142,7 @@
     },
     "conversation": {
       "implementation": {
-        "src/client.ts": "92a76685a32b3b98df399c491bc7b0875adb132006ebfddb25dfb83d7c300fc8",
+        "src/client.ts": "9a1d640b9568854d67787d6eafdfbfc9b1cc08cd444bfe8994285350670fa04b",
         "src/events.ts": "461177330c93685b07937ab2d5577ad4a29c4214690659ae877b8e2a49cbd752"
       },
       "reason": "carryConversation() and the client's per-session memory, run against the shared conversation vectors.",
@@ -174,7 +174,7 @@
     },
     "home-link": {
       "implementation": {
-        "src/client.ts": "92a76685a32b3b98df399c491bc7b0875adb132006ebfddb25dfb83d7c300fc8",
+        "src/client.ts": "9a1d640b9568854d67787d6eafdfbfc9b1cc08cd444bfe8994285350670fa04b",
         "src/errors.ts": "aef82b076e343205de6f3c5f6d713c21c3d7eaeda19d777f4c53233d421c367a",
         "src/events.ts": "461177330c93685b07937ab2d5577ad4a29c4214690659ae877b8e2a49cbd752",
         "src/home.ts": "8a83815a8ae578658908ff8c18edddc973bf20bd1428db3569a7ebbb32e0d308",
@@ -183,7 +183,7 @@
         "src/noise.ts": "859754e8db0a40f932d146eca48ec7e5f52f8444847f5b8396291473fda9fc26",
         "src/rich.ts": "79fbed3f733dfef47825ca5f376934de67ad7249a821bcd001db269303f37b8e",
         "src/session.ts": "93f3bcc17d1a840200aa4527d6cae7d0eff9b7984b3ed3b3e51c9d8e85718332",
-        "src/transport-core.ts": "2363112ce8c4decf2096dceb66330f847fb1796167809091c458db2a6107d9c1",
+        "src/transport-core.ts": "79cb0311163cb320a340f9d73d95042e86a0e11bd1574c8563b11a9d24690cb2",
         "src/transport-mqtt.ts": "b41d327ebc133cf1eb5ae95dcb77590e01719cfe35d2ce92fc74d972adcfe276"
       },
       "reason": "src/home.ts answers each thalovant.home.request at most once, never after the hub's 10 s counted from its arrival: the handler gets its 9 s or what is left of the bound (Promise.race against a timer, so a handler that ignores its AbortSignal cannot hold the answer back), and the reply's sending gets what the handler left, withdrawn at the bound through a SendOptions signal that ThalovantClient.reply()/emit() and the transports' send chain honour before encrypting. The reply is built by replyContext() in src/events.ts from the context exactly as the hub sent it (a destination with no source gives no destination). Speech is made by stripSsml() in src/rich.ts (real tags, comments and processing instructions only, scanned in one pass), decodeReferences() (numeric references, the XML five and nbsp only) and a White_Space collapse. Keeping the link: closeRefuses() and LinkSupervisor in src/link-keeping.ts are the pure close rule and supervisor; src/transport-core.ts reads a 1000/1005/1008 close as a refusal during any step of the handshake or within 750 ms after it, unless a frame from the hub decrypted first (heardFromHub; a close is judged after the frames that came before it are read), reads a refusal as an XX handshake ends -- a close, or an HTTPS request answered 401/403 while the last handshake frames go out or right after -- as ThalovantClientKeyRejectedError (a ThalovantHubRefusedError naming the key folder and the other likely one), follows a refused KK attempt with one XX attempt at once in the same connect (WSS, HTTP and MQTT), classifies a Noise message that does not authenticate as ThalovantHubRefusedError and a pin mismatch (checked before message 3, and in pinHubKey) as ThalovantHubKeyChangedError; HubSession.run() in src/session.ts follows the supervisor and stops at once on a changed key or a rejected client key. A reply withdrawn while it waits behind another frame is never sent and leaves the link as it was (the queued cases, over a real link). Run against the shared home-link vectors (directly and end to end over a real WSS + Noise link) and the link-keeping vectors: the pure rule, a loopback hub that records the patterns it sees and pins the client's key as hivemind-core does (connects made as a kept link makes them, the settle window included), and the supervisor.",
@@ -209,7 +209,7 @@
         "src/platform/node.ts": "858280cb4f5622c85ebbb8f2e673eac9014f5f8c21e9d21ebdbedf841c06f4b0",
         "src/protocols.ts": "accb28a9345ca177d7a8fe434628674d394db00de456899baf1207cee0156667",
         "src/slashes.ts": "887aebfc62b545e0343037416127d96496248b28fe1209f582c86bbb30e11f9d",
-        "src/transport-core.ts": "2363112ce8c4decf2096dceb66330f847fb1796167809091c458db2a6107d9c1"
+        "src/transport-core.ts": "79cb0311163cb320a340f9d73d95042e86a0e11bd1574c8563b11a9d24690cb2"
       },
       "reason": "Applicable public behavior is implemented and exercised by the named regression suites and shared fixtures. ThalovantIdentity.fromFile()/fromConfig() keep sourcePath (never serialized or compared); with no noiseStateDir, a transport keeps the Noise key and pins in that file's folder when it can write there (identityNoiseStateDir in src/platform/node.ts; the shared default when the file already sits in it; a browser keeps localStorage), and adoptNoiseState() in src/noise-store.ts copies -- never moves -- the key and pins from the shared default the first time, only when that key has a pin for the hub this connect reached. test/noise-key-folder.test.ts runs it against a loopback hub. 0.9.5 reference (3f37b7453397): Python now reads a wss:// or ws:// default_master as the WSS endpoint when none is named; this SDK already did, case-insensitively, with the same precedence (explicit endpoint first, never for MQTT, protocols still gate the automatic choice, while an explicitly requested WSS transport uses the master as the reference does) and its identity tests cover it. No code change. Since 0.13.8 redactUrlUserinfo() in src/redact.ts cuts only user:password@ from the authority and keeps the host as written (IPv6 brackets, a bad port, an empty host, a scheme-less //user:pw@host), as Python's _redact_credentials does (test/parity-0-14-2.test.ts).",
       "status": "required",
@@ -255,7 +255,7 @@
         "src/errors.ts": "aef82b076e343205de6f3c5f6d713c21c3d7eaeda19d777f4c53233d421c367a",
         "src/noise-store.ts": "03fefa0f4a6bd96d2b8d6267e1484a0705ba4f4f5cdf4eecae08355e64f9a447",
         "src/session.ts": "93f3bcc17d1a840200aa4527d6cae7d0eff9b7984b3ed3b3e51c9d8e85718332",
-        "src/transport-core.ts": "2363112ce8c4decf2096dceb66330f847fb1796167809091c458db2a6107d9c1",
+        "src/transport-core.ts": "79cb0311163cb320a340f9d73d95042e86a0e11bd1574c8563b11a9d24690cb2",
         "src/transport-mqtt.ts": "b41d327ebc133cf1eb5ae95dcb77590e01719cfe35d2ce92fc74d972adcfe276"
       },
       "reason": "withXxFallback() in src/transport-core.ts wraps every carrier's connect (HiveMindHttpTransport, HiveMindWSSTransport, and HiveMindMqttTransport in src/transport-mqtt.ts): a refused KK attempt -- an answer that does not authenticate, or over HTTPS polling a request answered 401/403 during the exchange -- drops the stale PSK and is followed at once by one XX attempt in the same connect, and the XX attempt's outcome is the connect's. Over HTTPS a 401/403 while the final XX frames go out, or on a poll right after before the hub sent anything, is ThalovantClientKeyRejectedError. MQTT has only the first: a broker relays no refusal. The browser build has no MQTT transport (every entry point throws), so there is nothing there to follow. Run against the shared link-carrier vectors through the SDK's real HTTP and MQTT transports, with test/carrier-hub.ts -- a hivemind-core responder behind a hivemind-http-protocol fetch double and an in-memory broker -- and each connect made as a kept link makes it.",
@@ -291,9 +291,9 @@
     },
     "mesh": {
       "implementation": {
-        "src/client.ts": "92a76685a32b3b98df399c491bc7b0875adb132006ebfddb25dfb83d7c300fc8",
+        "src/client.ts": "9a1d640b9568854d67787d6eafdfbfc9b1cc08cd444bfe8994285350670fa04b",
         "src/events.ts": "461177330c93685b07937ab2d5577ad4a29c4214690659ae877b8e2a49cbd752",
-        "src/transport-core.ts": "2363112ce8c4decf2096dceb66330f847fb1796167809091c458db2a6107d9c1"
+        "src/transport-core.ts": "79cb0311163cb320a340f9d73d95042e86a0e11bd1574c8563b11a9d24690cb2"
       },
       "reason": "onHive() over the five hive kinds and propagate/escalate/broadcast, run against the shared mesh vectors.",
       "status": "required",
@@ -307,7 +307,7 @@
     },
     "refusal": {
       "implementation": {
-        "src/client.ts": "92a76685a32b3b98df399c491bc7b0875adb132006ebfddb25dfb83d7c300fc8",
+        "src/client.ts": "9a1d640b9568854d67787d6eafdfbfc9b1cc08cd444bfe8994285350670fa04b",
         "src/errors.ts": "aef82b076e343205de6f3c5f6d713c21c3d7eaeda19d777f4c53233d421c367a",
         "src/refusal.ts": "b691a17793e8e837e59fb7301f0dad20797e297e9104e59b80be4b5b08aca235",
         "src/session.ts": "93f3bcc17d1a840200aa4527d6cae7d0eff9b7984b3ed3b3e51c9d8e85718332"
@@ -327,11 +327,11 @@
     },
     "runtime": {
       "implementation": {
-        "src/client.ts": "92a76685a32b3b98df399c491bc7b0875adb132006ebfddb25dfb83d7c300fc8",
+        "src/client.ts": "9a1d640b9568854d67787d6eafdfbfc9b1cc08cd444bfe8994285350670fa04b",
         "src/events.ts": "461177330c93685b07937ab2d5577ad4a29c4214690659ae877b8e2a49cbd752",
         "src/noise.ts": "859754e8db0a40f932d146eca48ec7e5f52f8444847f5b8396291473fda9fc26",
         "src/session.ts": "93f3bcc17d1a840200aa4527d6cae7d0eff9b7984b3ed3b3e51c9d8e85718332",
-        "src/transport-core.ts": "2363112ce8c4decf2096dceb66330f847fb1796167809091c458db2a6107d9c1"
+        "src/transport-core.ts": "79cb0311163cb320a340f9d73d95042e86a0e11bd1574c8563b11a9d24690cb2"
       },
       "reason": "Applicable public behavior is implemented and exercised by the named regression suites and shared fixtures. HiveMind #251/#252 only changes the Python upstream client dispatcher; this consumer uses native single-dispatch transports (MCP delegates to the Node SDK), or caller-owned frame parsing in embedded C. No Python HiveMind bus dependency or slave-protocol reinjection exists here. Python now requires fixed upstream 1.1.9a1 and removes its identity-based suppression; equal independent native frames remain distinct. Reply claim metadata follows the Python string-ID contract, with first-seen ordering, case-sensitive fallback stages and legacy unstamped success. Invalid non-string stamps are ignored. Embedded C exposes bounded extraction and claim classification while its caller retains ordered IDs. A skill's own speak event may now assert `data.meta.thalovant_claimed === true` to positively claim a fallback-tier reply; `replyClaimMetadata` checks that first, only after the handled/ok/no-failure gate, so it can only turn a would-be false into true and a reply whose skill never sets it is judged exactly as before. The assertion scan is restricted to the skill's own `speak`/`ovos.utterance.speak` event (never the wider media-events set, and never another correlated event such as `ovos.utterance.handled` that this reply happens to carry with the same meta shape). A matching managed queue notice extends only the implicit ask budget once. Abort, hard timeout and no-replay are covered in ask-wait-deadlines and the encrypted socket tests. After acknowledgement, a late write error cannot cause a resend. A closed socket releases a queued turn. Python scoped conversations now retain the same omitted ask budget as direct calls. No wire or consumer behavior change. A send that waits for no answer (emit, reply, sendUtterance, sendAction, sendCode, propagate, escalate, broadcast, and the same sends of a conversation and of HubSession) writes its frame once and then waits on the verdict of the session it wrote on, held from before the write: accepted after KK, on an authenticated hub frame, or when the WebSocket is still open 750 ms after the handshake and the socket has been read since; a close before that is raised from the send as ThalovantClientKeyRejectedError after XX, ThalovantHubRefusedError otherwise, and ThalovantConnectionError when the close is not a refusal. The caller's own close ends the wait quietly, a refusal already read still wins, and the wait has an upper limit that is an error. HTTPS polling and MQTT do not wait, nor does a caller's transport without a verdict. healthcheck() stays synchronous and gains confirmed; checkHealth() waits for the same signals, rejects with the refusal, and reports a link whose verdict could not be had as connected and not confirmed. Node has no redial inside a send, so the reference's rules about one do not arise. Evidence: test/sent-means-accepted.test.ts.",
       "status": "required",
@@ -342,7 +342,7 @@
         "test/question-over-a-dropped-link.test.ts": "356d854e8e07e48dfa43ecc0d750fbd356aca13f1d0ec91e2255b094cc45572e",
         "test/reply-claim-vectors.json": "303bc10666baafbc85e67d7a9dcd6e0fbb16a99e539aed6d829fb0f4744c96b8",
         "test/reply-claims.test.ts": "4952c6ec63cf0144cf87d8e20999e8e6a952576e2912b1d55fa41d25ca5742f4",
-        "test/sent-means-accepted.test.ts": "f03dd1aed501380aa90c399d80f3ed66c03afaeb9543b272dc9d5976222c20db"
+        "test/sent-means-accepted.test.ts": "59910fc0c9d9323ec3132283db614aa2fec9c58f948e7b689b54deaf8233ef69"
       },
       "vectors": {
         "reply-claim-vectors.json": "test/reply-claim-vectors.json"

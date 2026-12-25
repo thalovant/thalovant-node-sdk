@@ -603,6 +603,8 @@ export class HiveMindHttpTransport extends EventTarget {
    * hub answers (the encrypted HELLO was, before this), and a session it
    * aborted is answered 401. A broker relays no close, so over MQTT there is
    * nothing more to wait for either. A WebSocket overrides this.
+   *
+   * @internal
    */
   protected beginSettling(verdict: SessionVerdict): void {
     verdict.accept();
@@ -1117,7 +1119,7 @@ export class HiveMindHttpTransport extends EventTarget {
    * WebSocket learns a close's code with the close itself, so it is never late.
    *
    * `beforeConfirmed` says the close was the refusal of a session the hub had
-   * not confirmed yet (see {@link SessionVerdict}). It is the same rule, held
+   * not confirmed yet (the session's verdict). It is the same rule, held
    * to the order of events and not to this side's clock: a close the hub sent
    * inside the window can be read after it, when the program held the event
    * loop or the socket handed the close over late.
@@ -1365,6 +1367,8 @@ export class HiveMindWSSTransport extends HiveMindHttpTransport {
    * on the key it was shown last is still to come, and comes only as a close:
    * the session counts as held once the hub sends a frame under its keys
    * (`handleRawMessage`) or has kept the link for `REFUSAL_SETTLE_MS`.
+   *
+   * @internal
    */
   protected override beginSettling(verdict: SessionVerdict): void {
     const socket = this.socket;

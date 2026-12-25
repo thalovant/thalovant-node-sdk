@@ -14,10 +14,11 @@
  */
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import test, { after, before } from "node:test";
 import { WebSocketServer, type WebSocket } from "ws";
 
@@ -557,6 +558,29 @@ test("the caller's signal ends the wait: the send rejects as aborted, and a refu
   assertKeyRejected(await outcome(client.emit("test.event", {}, {}, { signal: refused.signal })), "/keys/here");
 });
 
+test("a signal that aborts during the write ends the send at once, as aborted", async (t) => {
+  const { transport, client } = driven(t);
+  const aborting = new AbortController();
+  transport.onWrite = () => aborting.abort(); // no abort event will fire for the wait that follows
+  const started = performance.now();
+  const error = await outcome(client.emit("test.event", {}, {}, { signal: aborting.signal }));
+  assert.ok(error instanceof Error && error.name === "AbortError", String(error));
+  assert.ok(performance.now() - started < 300, "not held until the wait's limit");
+});
+
+test("the write fails and the caller's signal aborts while the close is awaited: the write's own error, at once", async (t) => {
+  const { transport, client } = driven(t);
+  const aborting = new AbortController();
+  transport.onWrite = () => {
+    setTimeout(() => aborting.abort(), 20);
+    throw new NotSentError("HiveMind WSS transport is not connected.");
+  };
+  const started = performance.now();
+  const error = await outcome(client.emit("test.event", {}, {}, { signal: aborting.signal }));
+  assert.ok(error instanceof NotSentError, String(error));
+  assert.ok(performance.now() - started < 300, "woken by the signal, not by the wait's limit");
+});
+
 test("two refused sessions in a row: a send that wrote on the first gets the first one's refusal", async (t) => {
   const { transport, client } = driven(t);
   const first = new SessionVerdict(true, folders("/keys/first"));
@@ -639,6 +663,41 @@ for (const refusal of [
     assertKeyRejected(await outcome(client.checkHealth(10_000)), folder);
   });
 }
+
+test("checkHealth(): a refusal already read wins over the caller's signal", async (t) => {
+  const { transport, client } = driven(t);
+  const verdict = new SessionVerdict(true, folders("/keys/here"));
+  transport.verdict = verdict;
+  const aborting = new AbortController();
+  const checking = outcome(client.checkHealth(undefined, aborting.signal));
+  await delay(20);
+  verdict.end(true);
+  aborting.abort();
+  assertKeyRejected(await checking, "/keys/here");
+});
+
+test("intents() on a link the hub refuses rejects with the refusal, not with a timeout", async (t) => {
+  const { folder, client: build } = await scene(t, (fake) => { fake.refusal = { afterFrames: 2, code: 1008 }; });
+  const client = build();
+  await client.connect(10_000);
+  const started = performance.now();
+  assertKeyRejected(await outcome(client.intents(["fr-ca"], { timeoutMs: 3_000 })), folder);
+  assert.ok(performance.now() - started < 2_000, "said when the close is read, not when the deadline passes");
+});
+
+test("the published typings name nothing that is stripped from them", async () => {
+  // SessionVerdict and the wait limit are internal: stripInternal removes them
+  // from the declarations, so no declaration left may mention them.
+  const built = fileURLToPath(new URL("../src/", import.meta.url));
+  const declarations = (await readdir(built, { recursive: true })).filter((name) => name.endsWith(".d.ts"));
+  assert.ok(declarations.includes("transport-core.d.ts") && declarations.includes("client.d.ts"), "the declarations are where the build puts them");
+  for (const name of declarations) {
+    const text = await readFile(join(built, name), "utf8");
+    for (const internal of ["SessionVerdict", "VERDICT_WAIT_LIMIT_MS"]) {
+      assert.ok(!text.includes(internal), `${name} mentions ${internal}`);
+    }
+  }
+});
 
 test("healthcheck() right after the handshake does not call a link the hub is refusing confirmed", async (t) => {
   const { client: build } = await scene(t, (fake) => { fake.refusal = { afterFrames: 1, code: 1008, delayMs: 200 }; });
