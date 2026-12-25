@@ -112,6 +112,7 @@ import {
   redactSecretsInJsonNumbers,
   redactSecretsInString,
   redactUrlUserinfo,
+  selectedHubEndpoint,
   withoutSecretKeysOrUrlCredentials,
   secretSpellings,
   withoutMembers,
@@ -3111,7 +3112,7 @@ export class ThalovantControlPlane {
     if (!endpoint) {
       throw new ThalovantUnsupportedProtocolError(`This hub does not expose a ${protocol.toUpperCase()} endpoint for the SDK runtime.`);
     }
-    return { protocol, endpoint };
+    return selectedHubEndpoint(protocol, endpoint);
   }
 
   private async request(

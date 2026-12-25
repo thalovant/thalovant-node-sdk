@@ -8,12 +8,14 @@ Evidence: [`test/question-deadline.test.ts`](test/question-deadline.test.ts) on 
 - `ThalovantClient.ask()` ([`src/client.ts`](src/client.ts)) gave the transport nothing to withdraw a queued question with, and opened a second recovery window after the session's. `QuestionSend` ([`src/question.ts`](src/question.ts)) is asked just before the first byte (`sendHiveMessage`, [`src/transport-core.ts`](src/transport-core.ts)), and the session hands its `QuestionWait` over.
 - `linkProven` was one flag. `linkProof` numbers the connections, so an older wait cannot erase a newer one.
 - The entry of 2026-12-17 in `MAINTENANCE_REPORT.md` recorded Python reference `3518b4993cd9` without its session change. It is ported now: a dial that hangs holds neither a later question past its window nor `close()`, an unattended one (`warm()`, `run()`) included.
+- `redactUrlUserinfo()` ([`src/redact.ts`](src/redact.ts)) cut a line break directly after the `@` along with the credentials, cut the path of `mqtt:/alice@example.com` as if it were a login, rewrote `https:user:pw@host` instead of only cutting it, and showed a password that holds a backslash. A blank `defaultPort` hid a filled `port` ([`src/identity.ts`](src/identity.ts)). Both now follow thalovant-python-sdk #135 (`docs/question-deadlines-porting.md`), and a selected endpoint prints without `user:password@`. Tests: [`test/parity-0-14-2.test.ts`](test/parity-0-14-2.test.ts).
 
 Still open:
 
 - **A `transport` of your own** cannot say that a question is still queued inside it, so once it has the question the SDK assumes the hub may have it.
 - **A client that comes up after `HubSession.close()` and fails to close** is not reported by that `close()`. The session keeps it, and another `close()` tries again and reports the failure.
-- **Two redaction details are the same in the Python SDK** and are to change there first (`userinfoSpan` and `redactUrlUserinfo`, [`src/redact.ts`](src/redact.ts)). `mqtt:/alice@example.com` is shown as `mqtt:/example.com`, although one slash starts a path there and no credentials. And characters such as a tab directly after the `@` of a URL are cut with the credentials when the scheme contains a tab.
+- **A `connect` function that resolves with a client which is not connected yet.** The client makes the link itself, and when that fails the question ends at once. A Python session asks again inside the 6 seconds.
+- **A printed create result still shows the client record**, without its secrets. The Python SDK leaves the client out of its printed form.
 
 ## 2026-12-24 - Fixed in 0.13.14: a send reported success on a link the hub refused; open: questions and `connect()` on such a link
 

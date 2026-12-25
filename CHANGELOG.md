@@ -19,8 +19,10 @@ What was wrong, and is fixed:
 - **A redial that hangs** is given up after one window, as in the Python SDK (thalovant-python-sdk #131): the next question does not spend another window on the same dial.
 
 - **A `timeoutMs` that is no duration** (such as `-1`) could be replaced by a good one after a reconnect, and the question was sent. It is refused.
+- **Redaction cuts only `user:password@`**, by the same rules as the Python SDK (thalovant-python-sdk #135). Characters right after the `@` stay, `mqtt:/alice@example.com` is shown as it is (the `@` is in the path there), a URL behind a control character is read, and a password that holds a backslash is cut whole. A selected endpoint is printed without it too; its fields and its JSON are unchanged.
+- **A blank port in an identity** was refused or hid the others (`{ defaultPort: "", port: 5681 }`). The first of `default_port`, `defaultPort`, `port` and `hub_http_port` that is filled now counts, in this order, which is the Python SDK's; all blank is 5679. An identity with two different ports may therefore get another one than before.
 
-Tests: `test/question-deadline.test.ts`.
+Tests: `test/question-deadline.test.ts`, `test/parity-0-14-2.test.ts`.
 
 ## 0.13.14 — Unreleased
 

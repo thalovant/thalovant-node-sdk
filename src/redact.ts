@@ -10,7 +10,12 @@
  * imports, only `URL` and plain string/object work.
  */
 
+import type { HubProtocol, SelectedHubEndpoint } from "./protocols.js";
+
 type UnknownRecord = Record<string, unknown>;
+
+/** Node's `util.inspect` extension point, used by `console.log`. */
+const customInspect: unique symbol = Symbol.for("nodejs.util.inspect.custom");
 
 /** Placeholder shown instead of secret values in debug/log output. */
 export const REDACTED = "[redacted]";
@@ -101,85 +106,53 @@ export function redactUrlState(value: string): string {
   }
 }
 
+/** What a URL reader skips before a URL: control characters and spaces. */
+const LEAD = String.raw`[\x00-\x20\x85\p{Z}]*`;
+/** `//` with or without a scheme: only `/`, `?` and `#` end the authority. */
+const USERINFO = new RegExp(String.raw`^(${LEAD}(?:[A-Za-z][A-Za-z0-9+.\-]*:)?//)[^/?#]*@`, "u");
 /**
- * What precedes a URL's authority: after any leading whitespace, `scheme:` and one or more
- * slashes or backslashes, or `//` with no scheme.
+ * The other spellings, where a backslash ends the authority too. A special scheme takes any
+ * number of slashes: `https:user:pw@host` is `https://user:pw@host` to a URL reader. Another
+ * scheme has an authority only after two: in `mqtt:/alice@host` and `mqtt:///topic@name` the
+ * `@` is in the path.
  */
-const URL_PREFIX = /^[ \t\r\n]*(?:([A-Za-z][A-Za-z0-9+.-]*):[/\\]+|\/\/)/;
-
-/** Schemes whose authority a backslash ends, as the URL standard has it. */
-const SPECIAL_SCHEMES = new Set(["http", "https", "ws", "wss", "ftp", "file"]);
-
-/**
- * The span of the `user:password@` of a URL's authority, from the authority's start to just
- * after its last `@`. A backslash ends the authority only for a special scheme (or none
- * written); for any other (`mqtt://user:pw\@host`) it is part of the userinfo. `/`, `?` and
- * `#` end it for every scheme.
- */
-function userinfoSpan(value: string): [number, number] | undefined {
-  const prefix = URL_PREFIX.exec(value);
-  if (!prefix) return undefined;
-  const special = prefix[1] === undefined || SPECIAL_SCHEMES.has(prefix[1].toLowerCase());
-  const start = prefix[0].length;
-  let end = start;
-  while (end < value.length) {
-    const character = value[end];
-    if (character === "/" || character === "?" || character === "#" || (special && character === "\\")) break;
-    end += 1;
-  }
-  const at = value.slice(start, end).lastIndexOf("@");
-  return at < 0 ? undefined : [start, start + at + 1];
-}
+const LOOSE_USERINFO = new RegExp(
+  String.raw`^(${LEAD}(?:(?:https?|wss?|ftp|file):[/\\]*|[a-z][a-z0-9+.\-]*:[/\\]{2}))[^/\\?#]*@`, "iu");
 
 /**
  * Strip `user:pass@` from a URL for display, and nothing else.
  *
- * Only the userinfo is cut out of the authority (everything up to its last
- * `@`), so the host is kept as written: an IPv6 address keeps its brackets, a
- * port that is no number or an empty host does not make the value unparseable
- * (and so unredacted), and `user:pw@:8443` loses `user:pw@` too. The query and
- * the fragment are kept as written. A copy without tabs and newlines is read too, as the URL
- * parser drops them: it only locates the credentials, and the cut is made in the original text,
- * so a newline in the path stays. A value with no userinfo, or that is no URL, is returned
- * exactly as it was given, so credential-free URLs keep their spelling (no trailing-slash
- * churn). Matches thalovant-python-sdk 0.14.2's `_redact_credentials`.
+ * Only the userinfo is cut out, up to and with the last `@` of the authority. Every other
+ * character stays as written, control characters and line breaks included, so an IPv6 address
+ * keeps its brackets and a port that is no number does not make the value unreadable (and so
+ * unredacted). A URL reader drops tabs and line breaks before it reads a URL, so the userinfo
+ * is looked for in a copy without them and cut out of the original. The query and the fragment
+ * are not redacted. Same rules as the Python SDK's `_redact_credentials`.
  */
 export function redactUrlUserinfo(value: string): string {
-  const span = userinfoSpan(value);
-  if (span) return value.slice(0, span[0]) + value.slice(span[1]);
-  if (/[\t\n\r]/.test(value)) {
-    let squeezed = "";
-    const origin: number[] = [];
-    for (let at = 0; at < value.length; at += 1) {
-      const character = value[at];
-      if (character === "\t" || character === "\n" || character === "\r") continue;
-      squeezed += character;
-      origin.push(at);
-    }
-    origin.push(value.length);
-    const found = userinfoSpan(squeezed);
-    if (found) return value.slice(0, origin[found[0]]) + value.slice(origin[found[1]]);
+  let flat = "";
+  const kept: number[] = [];
+  for (let at = 0; at < value.length; at += 1) {
+    const character = value[at];
+    if (character === "\t" || character === "\n" || character === "\r") continue;
+    flat += character;
+    kept.push(at);
   }
-  return redactParsedUserinfo(value);
+  const match = USERINFO.exec(flat) ?? LOOSE_USERINFO.exec(flat);
+  if (!match) return value;
+  return value.slice(0, kept[match[1].length]) + value.slice(kept[match[0].length - 1] + 1);
 }
 
-/**
- * The spellings the span above does not read but `new URL` accepts and normalises, such as
- * `https:user:pw@host` (no slash at all). When the parser finds a username or a password,
- * both are removed and the URL is returned as the parser writes it; anything else is returned
- * as given.
- */
-function redactParsedUserinfo(value: string): string {
-  let url: URL;
-  try {
-    url = new URL(value);
-  } catch {
-    return value;
-  }
-  if (!url.username && !url.password) return value;
-  url.username = "";
-  url.password = "";
-  return url.toString();
+/** A selected endpoint that prints without a `user:password@`. Its fields, and its JSON, hold the endpoint as given. */
+export function selectedHubEndpoint(protocol: HubProtocol, endpoint: string): SelectedHubEndpoint {
+  const selected: SelectedHubEndpoint = { protocol, endpoint };
+  const printed = (): string =>
+    `SelectedHubEndpoint ${JSON.stringify({ protocol: selected.protocol, endpoint: redactUrlUserinfo(selected.endpoint) })}`;
+  Object.defineProperties(selected, {
+    toString: { value: printed, enumerable: false },
+    [customInspect]: { value: printed, enumerable: false },
+  });
+  return selected;
 }
 
 /**

@@ -20,8 +20,12 @@ import {
   ThalovantHubUnreachableError,
   ThalovantIdentity,
   ThalovantRateLimitedError,
+  HubDataPlaneEndpoints,
+  HubProtocolSettings,
+  ThalovantIdentityError,
   beginNativeSignIn,
   codeFrom,
+  selectDataPlaneEndpoint,
 } from "../src/index.js";
 import { redactUrlUserinfo, withoutSecretKeysOrUrlCredentials } from "../src/redact.js";
 
@@ -234,13 +238,13 @@ test("redaction also cuts credentials from spellings the URL parser accepts with
     [`ht\ttps://zoe:${secret}@hub.example.com/x`, "ht\ttps://hub.example.com/x"],
     [`HTTPS://zoe:${secret}@hub.example.com/x`, "HTTPS://hub.example.com/x"],
     [`wss:/zoe:${secret}@hub.example.com:8443/ws`, "wss:/hub.example.com:8443/ws"],
-    // No slash at all: only the URL parser reads it, and writes it as it normalises it.
-    [`https:zoe:${secret}@hub.example.com/x`, "https://hub.example.com/x"],
+    // No slash at all, and it stays so: only the credentials go.
+    [`https:zoe:${secret}@hub.example.com/x`, "https:hub.example.com/x"],
     // The copy without tabs and newlines only locates the credentials: the rest stays as written.
     [`ht\ttps://zoe:${secret}@hub.example.com/a\nb`, "ht\ttps://hub.example.com/a\nb"],
     [`https://zoe:\t${secret}@hub.example.com/a\nb`, "https://hub.example.com/a\nb"],
-    // A backslash ends the authority of a special scheme only.
-    [`https://zoe:${secret}@hub.example.com\\path@x`, "https://hub.example.com\\path@x"],
+    // After "//" a backslash does not end the authority: a password can hold one.
+    [`https://zoe:p\\${secret}@hub.example.com/x`, "https://hub.example.com/x"],
     [`mqtt://zoe:${secret}\\@hub.example.com/x`, "mqtt://hub.example.com/x"],
     [`mqtts://zoe:${secret}\\@hub.example.com`, "mqtts://hub.example.com"],
   ];
@@ -255,4 +259,57 @@ test("redaction also cuts credentials from spellings the URL parser accepts with
   // The identity's own display path goes through the same helper.
   const shown = JSON.stringify(withoutSecretKeysOrUrlCredentials({ default_master: `https:/zoe:${secret}@hub.example.com` }));
   assert.ok(!shown.includes(secret), shown);
+});
+
+test("the redaction table of the Python SDK's question-deadlines-porting.md", () => {
+  const cases: Array<[string, string]> = [
+    ["\0https://user:pw@host", "\0https://host"],
+    ["\0\fhttps:user:pw@host", "\0\fhttps:host"],
+    ["\0//user:pw@host/x", "\0//host/x"],
+    ["ht\ttps://user:pw@\nhost/a", "ht\ttps://\nhost/a"],
+    ["ht\ttps:/user:p\nw@\r\nhost/a\nb", "ht\ttps:/\r\nhost/a\nb"],
+    ["https://\tuser:pw@host", "https://\thost"],
+    ["HTTPS://user:pw@Host/x?#", "HTTPS://Host/x?#"],
+    ["https:user:pw@host", "https:host"],
+    ["ws:/user:pw@host", "ws:/host"],
+    ["https:///user:pw@host", "https:///host"],
+    ["https:\\\\user:pw@host/a@b", "https:\\\\host/a@b"],
+    ["https://user:pw@[::1/hive", "https://[::1/hive"],
+    ["mqtts://user:pw@host:8883/a@b", "mqtts://host:8883/a@b"],
+    ["mqtt:\\\\user:pw@host", "mqtt:\\\\host"],
+    ["mqtt:/alice@example.com", "mqtt:/alice@example.com"],
+    ["mqtt:///topic@name", "mqtt:///topic@name"],
+    ["mqtt:alice@example.com", "mqtt:alice@example.com"],
+    ["https://host/a@b", "https://host/a@b"],
+  ];
+  for (const [written, shown] of cases) {
+    const name = JSON.stringify(written);
+    assert.equal(redactUrlUserinfo(written), shown, name);
+    // A string inside a hub or client map goes through the same function.
+    assert.deepEqual(withoutSecretKeysOrUrlCredentials({ urls: [written] }), { urls: [shown] }, name);
+  }
+});
+
+test("printing a selected endpoint shows no user:password@", () => {
+  const leaked = "wss://zoe.berube:synthetic-pass@hub.example.invalid:8443/hive";
+  const selected = selectDataPlaneEndpoint(HubDataPlaneEndpoints.from({ wss: leaked }), new HubProtocolSettings());
+  assert.ok(selected);
+  for (const text of [String(selected), inspect(selected), inspect({ endpoint: selected })]) {
+    assert.ok(!text.includes("synthetic-pass") && !text.includes("zoe.berube"), text);
+    assert.ok(text.includes("wss://hub.example.invalid:8443/hive"), text);
+  }
+  assert.deepEqual({ ...selected }, { protocol: "wss", endpoint: leaked });
+});
+
+test("a blank port hides no other spelling", () => {
+  const port = (fields: Record<string, unknown>): number => new ThalovantIdentity({
+    access_key: "ak", password: "pw", site_id: "site", default_master: "http://hub.local", ...fields,
+  }).defaultPort;
+  assert.equal(port({ defaultPort: "", port: 5681 }), 5681);
+  assert.equal(port({ default_port: "", defaultPort: 5681 }), 5681);
+  assert.equal(port({ defaultPort: null, port: 5681 }), 5681);
+  assert.equal(port({ defaultPort: "  ", port: 5681 }), 5681);
+  assert.equal(port({ defaultPort: "  " }), 5679);
+  assert.equal(port({ hub_http_port: 5682, port: 5681, defaultPort: 5680 }), 5680);
+  assert.throws(() => port({ defaultPort: "nope", port: 5681 }), ThalovantIdentityError);
 });
