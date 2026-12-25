@@ -14,13 +14,13 @@ What was wrong, and is fixed:
 
 - **A question that ran out of time in line could still be sent, and took the link down.** `ask()` rejected at its deadline while the question stayed queued behind another message, and it was written later. The session also closed the healthy connection. Now such a question is never written, and the link stays up for the others. With a `transport` of your own this holds until the question is handed to it; after that a timeout does not prove that it was not sent.
 - **Two recovery windows in a row.** A question may wait 6 seconds for a dropped link. The session and then its client each counted their own. It is one window now.
-- **A question could be sent after that window** when another message held the link. The time is checked again just before the first byte.
+- **A question could be sent after that window** when another message held the link. The time is checked again just before the first byte. A `signal` that aborts at the moment the other message ends withdraws the question at once.
 - **A wait that ended forgot a newer connection.** If the link had come back inside the window and dropped again, the next question failed at once instead of waiting.
 - **A redial that hangs** is given up after one window, as in the Python SDK (thalovant-python-sdk #131): the next question does not spend another window on the same dial.
 
 - **A `timeoutMs` that is no duration** (such as `-1`) could be replaced by a good one after a reconnect, and the question was sent. It is refused.
 - **Redaction cuts only `user:password@`**, by the same rules as the Python SDK (thalovant-python-sdk #135). Characters right after the `@` stay, `mqtt:/alice@example.com` is shown as it is (the `@` is in the path there), a URL behind a control character is read, and a password that holds a backslash is cut whole. A selected endpoint is printed without it too; its fields and its JSON are unchanged.
-- **A blank port in an identity** was refused or hid the others (`{ defaultPort: "", port: 5681 }`). The first of `default_port`, `defaultPort`, `port` and `hub_http_port` that is filled now counts, in this order, which is the Python SDK's; all blank is 5679. An identity with two different ports may therefore get another one than before.
+- **A blank port in an identity** was refused or hid the others (`{ defaultPort: "", port: 5681 }`). The first of `default_port`, `defaultPort`, `port` and `hub_http_port` that is filled now counts, in this order, which is the Python SDK's; all blank is 5679. `fromEnv()` likewise skips a blank environment variable (`THALOVANT_HUB_HTTP_PORT=""` hid `THALOVANT_DEFAULT_PORT`). An identity with two different ports may therefore get another one than before.
 
 Tests: `test/question-deadline.test.ts`, `test/parity-0-14-2.test.ts`.
 

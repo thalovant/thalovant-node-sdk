@@ -12,7 +12,7 @@
         "test/api-error-vectors.json": "629d6bddd62ead8c6b50587c93336821643cb26bdd07f7cbf6614d8ed10c0c6d",
         "test/api-error-vectors.test.ts": "faecb60c01340f9ef87d97e9221b30f197806d17d1993728f590639ca21f44ce",
         "test/conformance-record.ts": "1880a684709e37c0a17124c5f821a880e407d5a2c5d7b92e160b46c8b382b346",
-        "test/parity-0-14-2.test.ts": "1c9520c7cdcdf1dea6ca1b8731d761d426e323a2d6f3043fbd69f47cb8850e1b"
+        "test/parity-0-14-2.test.ts": "b3ad50fa742a9ab4d30b6af80e756f25cd5827670995a8f4a840f52ceb5345d1"
       },
       "vectors": {
         "api-error-vectors.json": "test/api-error-vectors.json"
@@ -20,10 +20,10 @@
     },
     "binary": {
       "implementation": {
-        "src/client.ts": "b59c29fbbc5d65a09349d983db3590f373274639b4ed2e0e3e009677d6e15eb1",
+        "src/client.ts": "e897322033a0125088a0f7f3263d8f530f2627d26e2c0075eed86fe933eb82c4",
         "src/events.ts": "461177330c93685b07937ab2d5577ad4a29c4214690659ae877b8e2a49cbd752",
-        "src/platform/browser.ts": "3feda8e53d2063092f7d09bab64cc16f60c331e872e0ea259fc423d0fe071ef7",
-        "src/platform/node.ts": "858280cb4f5622c85ebbb8f2e673eac9014f5f8c21e9d21ebdbedf841c06f4b0",
+        "src/platform/browser.ts": "4115c2444ae5f0da18662c92fa4996f810c5c9652ab2b5951a9f72ada1f582c4",
+        "src/platform/node.ts": "622e1d3f059b86474da92a4163c7e5a7ccdeac98534680d19090468f525d78ac",
         "src/transport-core.ts": "c3e8a491545965f9e5b92e18f9e9882003328074415d04b751ea15d397f0b245",
         "src/wire.ts": "c18644a51168e22c2cec2869dcc3f5fdd4d283cab878c8504a04129fb93f95c8"
       },
@@ -56,7 +56,7 @@
         "test/browser-login.test.ts": "9268cf06a596255cd7dd4f42db1fca262b45402f3b469c3fdbd202161f31a00f",
         "test/browser-smoke.test.ts": "7aed6a895c34f3584050e86e7d184db2a44aee494d2e9aa25f694b0ec5282b25",
         "test/conformance-record.ts": "1880a684709e37c0a17124c5f821a880e407d5a2c5d7b92e160b46c8b382b346",
-        "test/parity-0-14-2.test.ts": "1c9520c7cdcdf1dea6ca1b8731d761d426e323a2d6f3043fbd69f47cb8850e1b"
+        "test/parity-0-14-2.test.ts": "b3ad50fa742a9ab4d30b6af80e756f25cd5827670995a8f4a840f52ceb5345d1"
       },
       "vectors": {
         "browser-login-vectors.json": "test/browser-login-vectors.json"
@@ -142,7 +142,7 @@
     },
     "conversation": {
       "implementation": {
-        "src/client.ts": "b59c29fbbc5d65a09349d983db3590f373274639b4ed2e0e3e009677d6e15eb1",
+        "src/client.ts": "e897322033a0125088a0f7f3263d8f530f2627d26e2c0075eed86fe933eb82c4",
         "src/events.ts": "461177330c93685b07937ab2d5577ad4a29c4214690659ae877b8e2a49cbd752"
       },
       "reason": "carryConversation() and the client's per-session memory, run against the shared conversation vectors.",
@@ -174,7 +174,7 @@
     },
     "home-link": {
       "implementation": {
-        "src/client.ts": "b59c29fbbc5d65a09349d983db3590f373274639b4ed2e0e3e009677d6e15eb1",
+        "src/client.ts": "e897322033a0125088a0f7f3263d8f530f2627d26e2c0075eed86fe933eb82c4",
         "src/errors.ts": "aef82b076e343205de6f3c5f6d713c21c3d7eaeda19d777f4c53233d421c367a",
         "src/events.ts": "461177330c93685b07937ab2d5577ad4a29c4214690659ae877b8e2a49cbd752",
         "src/home.ts": "8a83815a8ae578658908ff8c18edddc973bf20bd1428db3569a7ebbb32e0d308",
@@ -206,7 +206,7 @@
       "implementation": {
         "src/identity.ts": "2559d7a6c69025079c3706eb0afd2b5a89406f780ee43d79a8bd7ae58db285a1",
         "src/noise-store.ts": "03fefa0f4a6bd96d2b8d6267e1484a0705ba4f4f5cdf4eecae08355e64f9a447",
-        "src/platform/node.ts": "858280cb4f5622c85ebbb8f2e673eac9014f5f8c21e9d21ebdbedf841c06f4b0",
+        "src/platform/node.ts": "622e1d3f059b86474da92a4163c7e5a7ccdeac98534680d19090468f525d78ac",
         "src/protocols.ts": "5d8b7d059869a31a1c496bde196b3c3041098e5d15f8228f424e7150ccae81f5",
         "src/slashes.ts": "887aebfc62b545e0343037416127d96496248b28fe1209f582c86bbb30e11f9d",
         "src/transport-core.ts": "c3e8a491545965f9e5b92e18f9e9882003328074415d04b751ea15d397f0b245"
@@ -215,7 +215,7 @@
       "status": "required",
       "tests": {
         "test/noise-key-folder.test.ts": "08f4693de6572ad97a4008b6cafc9aeddc06bc451bd1b3bf57121ade0e8927e9",
-        "test/parity-0-14-2.test.ts": "1c9520c7cdcdf1dea6ca1b8731d761d426e323a2d6f3043fbd69f47cb8850e1b",
+        "test/parity-0-14-2.test.ts": "b3ad50fa742a9ab4d30b6af80e756f25cd5827670995a8f4a840f52ceb5345d1",
         "test/python-parity.test.ts": "56de801601cbf7e6060c6504484b8ba66ef4092415e474cc37dfe49370c959c8",
         "test/sdk.test.ts": "e4096f0f59ac3d32e6e7e41d4d806fe40de2fa7c7b6c409eb15d9cdada3acfe6",
         "test/slashes.test.ts": "dee6bc93205fbdd387bc6113325cc1b9943d39068d06787b634dd2023c6d0fbf"
@@ -231,14 +231,14 @@
       "status": "required",
       "tests": {
         "test/intercom.test.ts": "6f64e1b0f741e9618300b3c3ca6f3f5e9720b244deac449439241c1857a253ed",
-        "test/parity-0-14-2.test.ts": "1c9520c7cdcdf1dea6ca1b8731d761d426e323a2d6f3043fbd69f47cb8850e1b"
+        "test/parity-0-14-2.test.ts": "b3ad50fa742a9ab4d30b6af80e756f25cd5827670995a8f4a840f52ceb5345d1"
       }
     },
     "inventory": {
       "implementation": {
         "src/inventory.ts": "fafa87e316d0351736b05d833a1b54379ee114d3cea748b031acb5e8c03adab2",
-        "src/platform/browser.ts": "3feda8e53d2063092f7d09bab64cc16f60c331e872e0ea259fc423d0fe071ef7",
-        "src/platform/node.ts": "858280cb4f5622c85ebbb8f2e673eac9014f5f8c21e9d21ebdbedf841c06f4b0"
+        "src/platform/browser.ts": "4115c2444ae5f0da18662c92fa4996f810c5c9652ab2b5951a9f72ada1f582c4",
+        "src/platform/node.ts": "622e1d3f059b86474da92a4163c7e5a7ccdeac98534680d19090468f525d78ac"
       },
       "reason": "Applicable public behavior is implemented and exercised by the named regression suites and shared fixtures.",
       "status": "required",
@@ -291,7 +291,7 @@
     },
     "mesh": {
       "implementation": {
-        "src/client.ts": "b59c29fbbc5d65a09349d983db3590f373274639b4ed2e0e3e009677d6e15eb1",
+        "src/client.ts": "e897322033a0125088a0f7f3263d8f530f2627d26e2c0075eed86fe933eb82c4",
         "src/events.ts": "461177330c93685b07937ab2d5577ad4a29c4214690659ae877b8e2a49cbd752",
         "src/transport-core.ts": "c3e8a491545965f9e5b92e18f9e9882003328074415d04b751ea15d397f0b245"
       },
@@ -307,7 +307,7 @@
     },
     "refusal": {
       "implementation": {
-        "src/client.ts": "b59c29fbbc5d65a09349d983db3590f373274639b4ed2e0e3e009677d6e15eb1",
+        "src/client.ts": "e897322033a0125088a0f7f3263d8f530f2627d26e2c0075eed86fe933eb82c4",
         "src/errors.ts": "aef82b076e343205de6f3c5f6d713c21c3d7eaeda19d777f4c53233d421c367a",
         "src/refusal.ts": "b691a17793e8e837e59fb7301f0dad20797e297e9104e59b80be4b5b08aca235",
         "src/session.ts": "da8882b465c1ab617f71f8e2168dabffe7a52509b99b08b572da70007bc49223"
@@ -327,7 +327,7 @@
     },
     "runtime": {
       "implementation": {
-        "src/client.ts": "b59c29fbbc5d65a09349d983db3590f373274639b4ed2e0e3e009677d6e15eb1",
+        "src/client.ts": "e897322033a0125088a0f7f3263d8f530f2627d26e2c0075eed86fe933eb82c4",
         "src/events.ts": "461177330c93685b07937ab2d5577ad4a29c4214690659ae877b8e2a49cbd752",
         "src/noise.ts": "859754e8db0a40f932d146eca48ec7e5f52f8444847f5b8396291473fda9fc26",
         "src/question.ts": "fab2cb28475f4b483e8e8425f271cd4bcdd4341c13935c48f2301dd3dcbdb53e",
@@ -340,7 +340,7 @@
         "test/ask-wait-deadlines.test.ts": "3501071577c8bf3d2fc7619a8bd054523e14a2a32d922825e0c61bdd745f5539",
         "test/noise-transports.test.ts": "06ddd7ada87e9032c9c5f5de82576fdd848d555a955c143d77efb8617179c9a2",
         "test/python-parity.test.ts": "56de801601cbf7e6060c6504484b8ba66ef4092415e474cc37dfe49370c959c8",
-        "test/question-deadline.test.ts": "45199c402b9e50b7da044feb6266614016c64ad687213f18f25ff2e83a204ff5",
+        "test/question-deadline.test.ts": "9e707c4bfa1bf5b5150604c2b688167a06126043329ec5d4331ba799ff681366",
         "test/question-over-a-dropped-link.test.ts": "356d854e8e07e48dfa43ecc0d750fbd356aca13f1d0ec91e2255b094cc45572e",
         "test/reply-claim-vectors.json": "303bc10666baafbc85e67d7a9dcd6e0fbb16a99e539aed6d829fb0f4744c96b8",
         "test/reply-claims.test.ts": "4952c6ec63cf0144cf87d8e20999e8e6a952576e2912b1d55fa41d25ca5742f4",
@@ -361,7 +361,7 @@
       "tests": {
         "test/home-link.test.ts": "a976739d16bffac8611f2bfbefc243ddb0da68662e94cdc4f8e8a956ab0eebae",
         "test/link-keeping-vectors.test.ts": "2d53e5a17c886c786a45a6a611f47734bd67b7d7c4bee56f1e8f592ab575c0fd",
-        "test/question-deadline.test.ts": "45199c402b9e50b7da044feb6266614016c64ad687213f18f25ff2e83a204ff5",
+        "test/question-deadline.test.ts": "9e707c4bfa1bf5b5150604c2b688167a06126043329ec5d4331ba799ff681366",
         "test/question-over-a-dropped-link.test.ts": "356d854e8e07e48dfa43ecc0d750fbd356aca13f1d0ec91e2255b094cc45572e",
         "test/session.test.ts": "d1d5ae8e76469dc534233859de5de37ce92f308d050646d3551f5a06279ee56b"
       }

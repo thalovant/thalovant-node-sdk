@@ -159,8 +159,10 @@ export function defaultConfigPath(filename: string): string {
   return join(homedir(), ".config", "thalovant", filename);
 }
 
+/** An environment variable; a blank one counts as not set, so that it hides no other. */
 export function envVar(name: string): string | undefined {
-  return process.env[name];
+  const value = process.env[name];
+  return value?.trim() ? value : undefined;
 }
 
 /**

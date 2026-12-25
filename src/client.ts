@@ -941,7 +941,11 @@ export class ThalovantClient {
     const done = new Promise<void>((accept, fail) => { finish = accept; reject = fail; });
     const complete = (): void => { if (!terminal) { terminal = true; finish(); } };
     const fail = (error: unknown): void => { if (!terminal) { terminal = true; reject(error); } };
-    const onAbort = (): void => fail(operationAbortedError());
+    const onAbort = (): void => {
+      // Here, and not only once ask() has rejected: the question's turn can come in between.
+      question.withdraw();
+      fail(operationAbortedError());
+    };
     let timer = setTimeout(complete, Math.max(1, deadline - performance.now()));
     const startWindow = (kind: "empty" | "settle", duration: number): void => {
       if (phase === kind) return;

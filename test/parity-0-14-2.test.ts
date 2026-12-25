@@ -313,3 +313,21 @@ test("a blank port hides no other spelling", () => {
   assert.equal(port({ hub_http_port: 5682, port: 5681, defaultPort: 5680 }), 5680);
   assert.throws(() => port({ defaultPort: "nope", port: 5681 }), ThalovantIdentityError);
 });
+
+test("a blank environment variable hides no other", t => {
+  const values: Record<string, string> = {
+    ACCESS_KEY: "ak", PASSWORD: "pw", SITE_ID: "site",
+    HUB_HTTP_HOST: "", DEFAULT_MASTER: "http://hub.local",
+    HUB_HTTP_PORT: "  ", DEFAULT_PORT: "5681",
+    HUB_HTTP_PATH: "", DEFAULT_PATH: "/hive",
+    HUB_WSS_HOST: "", HUB_WEBSOCKET_HOST: "wss://hub.local/ws",
+  };
+  const names = Object.keys(values).map(name => `ZOE_${name}`);
+  t.after(() => { for (const name of names) delete process.env[name]; });
+  for (const [name, value] of Object.entries(values)) process.env[`ZOE_${name}`] = value;
+  const read = ThalovantIdentity.fromEnv("ZOE_");
+  assert.equal(read.defaultMaster, "http://hub.local");
+  assert.equal(read.defaultPort, 5681);
+  assert.equal(read.defaultPath, "/hive");
+  assert.equal(read.endpointFor("wss"), "wss://hub.local/ws");
+});

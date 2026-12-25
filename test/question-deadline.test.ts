@@ -347,3 +347,32 @@ test("a client that comes up after close() and fails to close is tried again by 
   await session.close();
   assert.equal(live.state.closed, 1);
 });
+
+// The abort can come at any microtask between the end of the write before the
+// question and the question's own turn.
+test("a question aborted as the send lock comes free is not written after ask() has rejected", async () => {
+  for (let hops = 0; hops < 30; hops += 1) {
+    const transport = new HeldTransport();
+    const client = over(transport);
+    await client.connect();
+    const stop = new AbortController();
+    let release!: () => void;
+    const held = new Promise<void>(resolve => { release = resolve; });
+    let begun = false;
+    transport.wire = async type => { if (type === "test.first") await held; else begun = true; };
+    const first = client.emit("test.first");
+    const question = client.ask("Zoé Bérubé", { signal: stop.signal }).then(() => "answered", (error: Error) => error.name);
+    await sleep(5);
+    release();
+    for (let hop = 0; hop < hops; hop += 1) await Promise.resolve();
+    const begunAtAbort = begun;
+    stop.abort();
+    const ended = await question;
+    await first;
+    await sleep(1);
+    // Aborted before the write began: never written.
+    if (!begunAtAbort) assert.deepEqual([hops, ended, transport.questions()], [hops, "AbortError", 0]);
+    assert.deepEqual([transport.disconnects, transport.up], [0, true], `after ${hops} microtasks`);
+    await client.close();
+  }
+});
