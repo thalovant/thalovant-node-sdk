@@ -1,5 +1,27 @@
 # Audit
 
+## 2026-12-24 - Fixed in 0.13.14: a send reported success on a link the hub refused; open: questions and `connect()` on such a link
+
+Found by reading `main` at 5dd9d00 against thalovant-python-sdk #134, then shown by tests. `ThalovantClient.emit()` resolved as soon as `emitBus()` had written its frame, and `HiveMindWSSTransport` counts a link as up once this client has written the last XX handshake message (`handshakeDoneHere`, `completeHandshake()` in [`src/transport-core.ts`](src/transport-core.ts)). A hub that pinned another key for the client answers that message by closing. A send made in between resolved, and the close was read by nobody.
+
+Evidence, [`test/sent-means-accepted.test.ts`](test/sent-means-accepted.test.ts) run against unfixed `main` (the fake hub reads the HELLO and the message, then closes): 27 cases got `returned` where the client-key-rejected error is expected (every public send, with close 1008 and with no status), and 2 got `HiveMind WSS transport is not connected.` (the close won the race against the write). `healthcheck()` right after `connect()` on such a link said `connected: true, handshakeComplete: true` and had no way to say more.
+
+Fixed:
+
+- Each session has its own verdict (`SessionVerdict`, [`src/transport-core.ts`](src/transport-core.ts)): accepted after KK, on a frame from the hub (`handleRawMessage`), or when the link is still open 750 ms after the handshake (`HiveMindWSSTransport.beginSettling`, `windowClosing`); ended by the close, as a refusal when the code is 1000, 1005 or 1008. HTTPS polling and MQTT accept at once (`HiveMindHttpTransport.beginSettling`): over HTTPS the hub answers every request, and a broker relays no close.
+- A send takes hold of its session's verdict before the write and waits on it after (`ThalovantClient.publish`, [`src/client.ts`](src/client.ts)). The frame is written once.
+- `ThalovantClient.checkHealth()` waits the same way; `TransportHealth.confirmed` says what `healthcheck()` knows without waiting.
+- "Still open when the window ends" is decided after the socket was read (`windowClosing` runs for eight turns of the event loop, each after I/O): a program that holds the loop past the window with the hub's close unread on the socket still gets the refusal (tests "the program holds the event loop past the window ...").
+- The close handler settles the verdict of its own socket even when the transport has moved on to another, and a socket this side retires while it is still open ends unconfirmed, not refused (`retire`).
+
+Open, by design or left for later:
+
+- `ask()` and `query()` on a refused link still wait out their deadline and reject with `ThalovantTimeoutError`. Measured on this branch with a local fake hub that reads the question and closes with 1008, `ask("bonjour", { timeoutMs: 3000 })`: `ThalovantTimeoutError: Hub did not finish handling the utterance within 3000ms.` after 3002 ms, with `connectionInfo().refused` true. See `SUGGESTIONS.md`.
+- `connect()` and `connectWithInfo()` still resolve before the hub's verdict, and `HubSession.connected` can be true inside the window for a link `run()` did not open.
+- A hub that drops a connection for misbehaviour (a `broadcast` without admin standing, say) with code 1000, 1005 or 1008, inside 750 ms of an XX handshake and before it sent anything, is read as a refusal of this client's key. That is the shared link-keeping rule (`closeRefuses`, [`src/link-keeping.ts`](src/link-keeping.ts)); the code alone cannot tell the two apart.
+- Over MQTT and with a custom transport no refusal can be seen; `confirmed` over MQTT only says the handshake completed.
+- In a browser the turn after the socket was read is a zero timer, not `setImmediate` (`afterSocketRead`). The held-loop case is tested on Node only; `test/browser-smoke.test.ts` uses a stub socket.
+
 ## 2026-12-17 - Fixed: a question was lost to a short disconnect; open: one written to a dying link
 
 A question asked while the link was down, or whose link died before its first byte, failed at once (`ThalovantClient.ask()` (`src/client.ts`, `src/question.ts`); `test/question-over-a-dropped-link.test.ts`). Fixed by a bounded wait. Still open by design: a question written to a connection that is already dead but not yet known to be, or cut mid-answer, fails and is not resent, because nothing says whether the hub ran it.

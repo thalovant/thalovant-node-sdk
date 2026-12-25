@@ -34,9 +34,28 @@ import { ThalovantIdentity } from "./identity.js";
 import { createPlatformWebSocket, identityNoiseStateDir, randomUUID } from "./platform/node.js";
 import type { PlatformWebSocket } from "./platform/types.js";
 import { decodeHiveBinaryFrame } from "./wire.js";
-import { closeRefuses } from "./link-keeping.js";
+import { closeRefuses, REFUSAL_SETTLE_MS } from "./link-keeping.js";
 
 const MESH_KINDS = new Set(["broadcast", "propagate", "escalate", "intercom", "rendezvous"]);
+
+/**
+ * Turns of the event loop between the end of the refusal window and believing
+ * a link that is still open. When the window's timer runs, a close the hub
+ * sent in time may still be on the socket, unread: timers run before I/O, so
+ * on a loop that was held up the timer and the close are handled in the same
+ * turn, the timer first. Counted in turns, not in time, so that a program
+ * holding the loop only delays the count and never lets it pass the reader.
+ */
+const READER_TURNS = 8;
+
+/**
+ * The longest a wait for a session's verdict lasts, in milliseconds: the
+ * refusal window, plus ten seconds for a socket to hand over a close it has
+ * begun to answer. Reaching it is an error, never acceptance.
+ *
+ * @internal
+ */
+export const VERDICT_WAIT_LIMIT_MS = REFUSAL_SETTLE_MS + 10_000;
 
 
 export interface HiveMessage {
@@ -60,8 +79,24 @@ export interface SendOptions {
 
 export interface TransportHealth {
   connected: boolean;
+  /**
+   * Whether this client has finished its side of the handshake. After an XX
+   * handshake that is before the hub has judged this client's key: see
+   * {@link TransportHealth.confirmed}.
+   */
   handshakeComplete: boolean;
   transportAlive: boolean;
+  /**
+   * Whether the hub is known to hold the live session: the handshake was KK,
+   * the hub has sent a frame under the session's keys, the link stayed up for
+   * the refusal window (750 ms) after the handshake, or the carrier answers
+   * each request (HTTPS). `false` on a WebSocket link whose XX handshake just
+   * ended, while the hub may still refuse it by closing, and whenever no
+   * session is up. Over MQTT no refusal can be seen, so it only says the
+   * handshake completed. Undefined when the transport cannot say (a transport
+   * of the caller's own). `ThalovantClient.checkHealth()` waits for it.
+   */
+  confirmed?: boolean;
   lastError?: string;
   connection?: TransportConnectionInfo;
 }
@@ -126,11 +161,110 @@ function clientKeyRejected(keyFolder?: string, otherKeyFolder?: string): Thalova
   );
 }
 
+/**
+ * What the hub made of one session, kept for whoever waits on that session.
+ *
+ * `connect()` returns when this client has finished its side of the
+ * handshake. After XX that is before the hub has judged the key it was shown
+ * last, and its refusal is a close. A send holds the verdict of the session
+ * it writes on, so a redial or a disconnect that moves the transport on
+ * meanwhile changes neither what the send is told nor when it is woken.
+ *
+ * It settles once: accepted (the hub is known to hold the session) or ended
+ * (the session is over before that, as a refusal or not).
+ *
+ * @internal
+ */
+export class SessionVerdict {
+  /** Whether the hub is known to hold the session. */
+  accepted = false;
+  /** Whether the session ended before the hub was known to hold it. */
+  ended = false;
+  /** Whether it ended as the hub refusing the credentials. */
+  refused = false;
+  private keyFolder?: string;
+  private otherKeyFolder?: string;
+  private readonly listeners = new Set<() => void>();
+
+  /**
+   * @param afterXx whether the session's handshake was XX: a refusal of it is
+   *   then the hub refusing this client's own key. Kept here because the
+   *   transport's record of the pattern is reset by the next dial.
+   * @param folders where this client's key is, read only if the hub refuses it.
+   */
+  constructor(
+    readonly afterXx: boolean,
+    private readonly folders?: () => { keyFolder?: string; otherKeyFolder?: string },
+  ) {}
+
+  get settled(): boolean {
+    return this.accepted || this.ended;
+  }
+
+  /** The hub is known to hold the session. */
+  accept(): void {
+    if (this.settled) return;
+    this.accepted = true;
+    this.wake();
+  }
+
+  /** The session is over; `refused` when the hub closed it the way it refuses credentials. */
+  end(refused = false): void {
+    if (this.settled) return;
+    this.ended = true;
+    this.refused = refused;
+    if (refused && this.afterXx) {
+      try {
+        ({ keyFolder: this.keyFolder, otherKeyFolder: this.otherKeyFolder } = this.folders?.() ?? {});
+      } catch {
+        // The error names no folder; it is still the refusal.
+      }
+    }
+    this.wake();
+  }
+
+  /** The hub's refusal, when the session ended as one: a new error for each caller. */
+  refusal(): ThalovantHubRefusedError | undefined {
+    if (!this.refused) return undefined;
+    return refusalAfterHandshake({
+      phase: "closed",
+      clientKeyRejected: this.afterXx,
+      keyFolder: this.keyFolder,
+      otherKeyFolder: this.otherKeyFolder,
+    });
+  }
+
+  /** Call `listener` once the verdict settles (at once when it has). Returns a function that withdraws it. */
+  onSettled(listener: () => void): () => void {
+    if (this.settled) {
+      listener();
+      return () => undefined;
+    }
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  private wake(): void {
+    const listeners = [...this.listeners];
+    this.listeners.clear();
+    for (const listener of listeners) listener();
+  }
+}
+
 export interface HiveMindRuntimeTransport extends EventTarget {
   connect(timeoutMs?: number): Promise<void>;
   disconnect(): Promise<void>;
   healthcheck(): TransportHealth;
   connectionInfo?(): TransportConnectionInfo;
+  /**
+   * The hub's verdict on the session last opened, for a send to hold across
+   * its write. A transport without it is never waited on.
+   *
+   * @internal
+   */
+  sessionVerdict?(): SessionVerdict | undefined;
   /**
    * `options.signal` withdraws the send while it is still queued behind other
    * frames; a frame already being written is finished.
@@ -192,6 +326,11 @@ export class HiveMindHttpTransport extends EventTarget {
    * connection ended: a send that fails on the closed socket does not.
    */
   protected peerClosed = false;
+  /**
+   * The hub's verdict on the session last opened; undefined while a dial has
+   * not finished its handshake. A session that ended keeps its own object.
+   */
+  private verdict?: SessionVerdict;
 
   /**
    * Deriving the pre-shared key costs 64 MiB and a few hundred milliseconds,
@@ -438,6 +577,7 @@ export class HiveMindHttpTransport extends EventTarget {
       connected: this.connected,
       handshakeComplete: this.handshakeComplete,
       transportAlive: this.connected && Boolean(this.pollTimer),
+      confirmed: this.sessionConfirmed(),
       lastError: this.lastError?.message,
       connection: this.connectionInfo(),
     };
@@ -445,6 +585,29 @@ export class HiveMindHttpTransport extends EventTarget {
 
   connectionInfo(): TransportConnectionInfo {
     return { ...this.currentConnection };
+  }
+
+  /** @internal */
+  sessionVerdict(): SessionVerdict | undefined {
+    return this.verdict;
+  }
+
+  /** Whether a session is up and the hub is known to hold it; see {@link TransportHealth.confirmed}. */
+  protected sessionConfirmed(): boolean {
+    return this.connected && this.handshakeComplete && this.verdict?.accepted === true;
+  }
+
+  /**
+   * The handshake has just ended on this side: say when the hub is known to
+   * hold the session. Here, at once: over HTTPS every send is a request the
+   * hub answers (the encrypted HELLO was, before this), and a session it
+   * aborted is answered 401. A broker relays no close, so over MQTT there is
+   * nothing more to wait for either. A WebSocket overrides this.
+   *
+   * @internal
+   */
+  protected beginSettling(verdict: SessionVerdict): void {
+    verdict.accept();
   }
 
   async emitBus(eventType: string, data: Record<string, unknown>, context: EventContext, options?: SendOptions): Promise<void> {
@@ -596,6 +759,7 @@ export class HiveMindHttpTransport extends EventTarget {
       // Any frame that decrypts, a chunk included: the hub has accepted this
       // client's credentials.
       this.heardFromHub = true;
+      this.verdict?.accept();
       if (!frame.complete) return;
       decoded = frame.isJson ? utf8Decode(frame.payload) : frame.payload;
     }
@@ -856,6 +1020,8 @@ export class HiveMindHttpTransport extends EventTarget {
     this.heardFromHub = false;
     this.handshakeDoneHere = false;
     this.peerClosed = false;
+    // A new dial has no verdict yet. The session before it keeps its own.
+    this.verdict = undefined;
     this.lastError = undefined;
     this.connectStartedMs = Date.now();
     this.transportOpenedMs = 0;
@@ -881,6 +1047,9 @@ export class HiveMindHttpTransport extends EventTarget {
     if (this.handshakeComplete) return;
     this.handshakeComplete = true;
     this.handshakeCompletedAt = performance.now();
+    const verdict = new SessionVerdict(this.attemptPattern === NOISE_PATTERN_XX, () => this.keyFolders());
+    this.verdict = verdict;
+    this.beginSettling(verdict);
     const now = Date.now();
     this.currentConnection = {
       ...this.currentConnection,
@@ -948,9 +1117,15 @@ export class HiveMindHttpTransport extends EventTarget {
    * the settle window after the handshake, before the hub has sent anything
    * that decrypts, a refusal code is the hub's answer to the credentials. A
    * WebSocket learns a close's code with the close itself, so it is never late.
+   *
+   * `beforeConfirmed` says the close was the refusal of a session the hub had
+   * not confirmed yet (the session's verdict). It is the same rule, held
+   * to the order of events and not to this side's clock: a close the hub sent
+   * inside the window can be read after it, when the program held the event
+   * loop or the socket handed the close over late.
    */
-  protected markClosedBy(code: number, closedAt = performance.now()): void {
-    const refused = closeRefuses(code, {
+  protected markClosedBy(code: number, closedAt = performance.now(), beforeConfirmed = false): void {
+    const refused = beforeConfirmed || closeRefuses(code, {
       closedAfterHandshakeMs: closedAt - this.handshakeCompletedAt,
       codeLateMs: 0,
       afterAuthenticatedFrame: this.heardFromHub,
@@ -1030,6 +1205,10 @@ export class HiveMindHttpTransport extends EventTarget {
 
 export class HiveMindWSSTransport extends HiveMindHttpTransport {
   private socket?: PlatformWebSocket;
+  /** The verdict of the session each socket carried, for the close that ends it. */
+  private readonly socketVerdicts = new WeakMap<PlatformWebSocket, SessionVerdict>();
+  /** Cancels the refusal window's timer, while one is running. */
+  private stopWindow?: () => void;
 
   constructor(
     identity: ThalovantIdentity,
@@ -1064,7 +1243,8 @@ export class HiveMindWSSTransport extends HiveMindHttpTransport {
     }
     const previous = this.socket;
     this.socket = undefined;
-    previous?.terminate();
+    this.stopSettling();
+    if (previous) this.retire(previous);
     this.beginConnection();
     const epoch = this.connectionEpoch;
     const deadline = Date.now() + timeoutMs;
@@ -1080,20 +1260,36 @@ export class HiveMindWSSTransport extends HiveMindHttpTransport {
         this.lastError = error;
         this.connected = false;
         this.rejectHandshake(error);
-        socket.terminate();
+        this.retire(socket);
       });
     });
     socket.onClose((code, reason) => {
-      if (socket !== this.socket) return;
       const closedAt = performance.now();
+      // The verdict of the session this socket carried, if its handshake
+      // completed. It is settled here whatever the transport has moved on to:
+      // whoever wrote on that session is owed how it ended.
+      const verdict = this.socketVerdicts.get(socket);
+      if (socket !== this.socket) {
+        verdict?.end(closeRefuses(code));
+        return;
+      }
+      this.stopSettling();
       this.peerClosed = true;
       // Frames the hub sent before it closed may still be on their way through
       // the receive chain, and one that decrypts shows the hub accepted the
       // credentials: the verdict waits for them.
       void this.receiveChain.then(() => {
+        // A close before the hub was known to hold the session: with a refusal
+        // code it is the hub's answer to the credentials, however late this
+        // side came to read it. Later, or after a frame from the hub, the
+        // verdict is settled already and this changes nothing.
+        const beforeConfirmed = verdict !== undefined && !verdict.settled && closeRefuses(code);
+        verdict?.end(beforeConfirmed);
         if (socket !== this.socket) return;
         this.connected = false;
-        if (!this.handshakeComplete) {
+        // A session whose write failed first is no longer "complete" here,
+        // but its handshake was: the close still says how it ended.
+        if (!this.handshakeComplete && !verdict) {
           const suffix = reason ? `: ${reason}` : "";
           // Any step of the handshake, the hub's HELLO and its offer included.
           const refused = closeRefuses(code, { afterAuthenticatedFrame: this.heardFromHub });
@@ -1105,7 +1301,7 @@ export class HiveMindWSSTransport extends HiveMindHttpTransport {
         } else {
           this.handshakeComplete = false;
           this.clearNoiseState();
-          this.markClosedBy(code, closedAt);
+          this.markClosedBy(code, closedAt, beforeConfirmed);
         }
       });
     });
@@ -1124,7 +1320,7 @@ export class HiveMindWSSTransport extends HiveMindHttpTransport {
       await this.waitForHandshake(Math.max(1, deadline - Date.now()), "HiveMind WSS handshake timed out.");
       this.assertConnection(epoch);
     } catch (error) {
-      socket.terminate();
+      this.retire(socket);
       if (socket === this.socket && epoch === this.connectionEpoch) {
         this.connected = false;
         if (error instanceof Error) this.failConnection(error);
@@ -1135,6 +1331,10 @@ export class HiveMindWSSTransport extends HiveMindHttpTransport {
 
   override async disconnect(): Promise<void> {
     this.abandonConnectAttempt();
+    this.stopSettling();
+    // Before anything else: whoever waits on the session is told now that it
+    // is over. A refusal the hub already gave stays the session's verdict.
+    this.sessionVerdict()?.end();
     const socket = this.socket;
     this.socket = undefined;
     if (socket) {
@@ -1152,9 +1352,75 @@ export class HiveMindWSSTransport extends HiveMindHttpTransport {
       connected: this.connected,
       handshakeComplete: this.handshakeComplete,
       transportAlive: this.connected && (this.socket?.isOpen ?? false),
+      confirmed: this.sessionConfirmed(),
       lastError: this.lastError?.message,
       connection: this.connectionInfo(),
     };
+  }
+
+  /**
+   * Start the doubt a finished handshake leaves, or end it at once.
+   *
+   * The handshake ends when this side has written its last message. After KK
+   * the hub's answer could only be written with this client's pinned key and
+   * the password, so the session is held already. After XX the hub's verdict
+   * on the key it was shown last is still to come, and comes only as a close:
+   * the session counts as held once the hub sends a frame under its keys
+   * (`handleRawMessage`) or has kept the link for `REFUSAL_SETTLE_MS`.
+   *
+   * @internal
+   */
+  protected override beginSettling(verdict: SessionVerdict): void {
+    const socket = this.socket;
+    if (!socket) {
+      verdict.end();
+      return;
+    }
+    this.socketVerdicts.set(socket, verdict);
+    if (this.attemptPattern === NOISE_PATTERN_KK || this.heardFromHub) {
+      verdict.accept();
+      return;
+    }
+    this.stopSettling();
+    const timer = setTimeout(() => this.windowClosing(socket, verdict, READER_TURNS), REFUSAL_SETTLE_MS);
+    this.stopWindow = () => clearTimeout(timer);
+  }
+
+  /**
+   * The refusal window has run out: believe the link once the reader has had
+   * its turns.
+   *
+   * "Still open" is only true after the socket has been read. Timers run
+   * before I/O, so on an event loop that was held up this runs in the same
+   * turn as a close the hub sent long before, and ahead of it; accepting on
+   * the spot would call a refused link kept. So this runs again for
+   * `READER_TURNS` turns of the loop, each after the socket was read, and
+   * accepts on the last. A socket that is no longer open by then has the
+   * hub's close: the close event settles the verdict, not this.
+   */
+  private windowClosing(socket: PlatformWebSocket, verdict: SessionVerdict, turns: number): void {
+    this.stopWindow = undefined;
+    if (verdict.settled || socket !== this.socket || this.peerClosed || !socket.isOpen) return;
+    if (turns <= 0) {
+      verdict.accept();
+      return;
+    }
+    this.stopWindow = afterSocketRead(() => this.windowClosing(socket, verdict, turns - 1));
+  }
+
+  private stopSettling(): void {
+    this.stopWindow?.();
+    this.stopWindow = undefined;
+  }
+
+  /**
+   * This side is ending `socket`. While it is still open the hub has said
+   * nothing, so its session ends unconfirmed, not refused; a socket that is
+   * closing already holds the hub's close, and that close settles it.
+   */
+  private retire(socket: PlatformWebSocket): void {
+    if (socket.isOpen) this.socketVerdicts.get(socket)?.end();
+    socket.terminate();
   }
 
   /**
@@ -1265,6 +1531,21 @@ function decodeRawHiveMessage(raw: unknown): HiveMessage {
     return JSON.parse(raw) as HiveMessage;
   }
   return raw as HiveMessage;
+}
+
+/**
+ * Run `callback` on a later turn of the event loop, after the socket was
+ * read: `setImmediate` runs right after the I/O of its turn where there is
+ * one (Node), a zero timer is the closest elsewhere. Returns a function that
+ * cancels it.
+ */
+function afterSocketRead(callback: () => void): () => void {
+  if (typeof setImmediate === "function") {
+    const handle = setImmediate(callback);
+    return () => clearImmediate(handle);
+  }
+  const handle = setTimeout(callback, 0);
+  return () => clearTimeout(handle);
 }
 
 function withdrawnError(): Error {

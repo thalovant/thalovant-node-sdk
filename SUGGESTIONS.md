@@ -97,3 +97,15 @@
 - **Impact:** medium effort, hub and all SDKs; closes the remaining case.
 
 **Managed hub recovery.** Keep the late-answer and cancellation checks when changing request deadlines.
+
+## Say the refusal from `ask()` and `query()` too
+
+- **Problem:** a question written on a link the hub then refuses (an XX handshake with a key the hub did not pin) waits out its whole deadline and rejects with `ThalovantTimeoutError` ("Hub did not finish handling the utterance"), although the link closed with the hub's refusal a few milliseconds after the write. The fire-and-forget sends say the refusal since 0.13.14; a question does not (`askReserved` in `src/client.ts` watches the link only once the hub has queued the turn).
+- **Proposal:** let `ask()` and `query()` hold the session's verdict as `publish` does (`SessionVerdict`, `src/transport-core.ts`) and reject with the refusal as soon as it is read, without waiting on an accepted link. The Python reference would need the same change, so that both say it alike.
+- **Impact:** a wrong key is said in milliseconds, with the folders to look in, instead of a timeout after 12 s. No added wait.
+
+## A link that counts only once the hub holds it
+
+- **Problem:** `connect()`, `connectWithInfo()` and a `HubSession` link opened by a call (not by `run()`, which holds the settle window) report a link as up when this client has finished the handshake. `HubSession.connected` and `onStateChange(true)` can therefore say "up" for a link the hub closes a moment later.
+- **Proposal:** an option on `connect()` (`{ confirmed: true }`) that waits for the session's verdict, used by `connectWithInfo()` and by `HubSession` before it reports a link up; no wait after KK or over HTTPS.
+- **Impact:** small; costs 750 ms on a first-contact WebSocket link for callers that ask for it.

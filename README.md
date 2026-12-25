@@ -99,6 +99,60 @@ try {
 }
 ```
 
+## A send that returns
+
+`emit()`, `reply()`, `sendUtterance()`, `sendAction()`, `sendCode()`, `propagate()`,
+`escalate()` and `broadcast()` wait for no answer. Read this before you rely on one:
+
+- Resolving means the message was written and the hub holds the session. It does
+  not mean the hub acted on it. A hub can take a message and drop or deny it
+  without a word. Use `ask()` when the answer matters.
+- A refusal that arrives later than 750 ms after the handshake is not seen.
+- Over MQTT, and with a `transport` of your own, there is no close to read:
+  resolving only means the message was written.
+- The first of these calls on a WebSocket link just opened with a key the hub has
+  not seen (an XX handshake) resolves 750 ms after the handshake, unless the hub
+  sends something first. The message goes out at once; only the answer waits.
+  Later connections (KK), HTTPS polling and a link already in use add no wait.
+- Calling `close()` while one waits makes it resolve at once, without the hub's
+  confirmation, when the message was written and the hub had not refused. A
+  refusal already read still rejects the call, and so does a write that failed.
+
+A hub that does not accept the connection closes it. The call then rejects, and
+the message is never written a second time:
+
+```ts
+import { ThalovantClientKeyRejectedError, ThalovantHubRefusedError } from "@thalovant/sdk";
+
+try {
+  await client.emit("my.app.event", { ok: true });
+} catch (error) {
+  if (error instanceof ThalovantClientKeyRejectedError) {
+    // The hub pinned another Noise key for this identity. The key is in
+    // error.keyFolder; another program may keep one in error.otherKeyFolder.
+    // Share the key folder (noiseStateDir), or pair again.
+  } else if (error instanceof ThalovantHubRefusedError) {
+    // The hub refused the credentials.
+  } else {
+    throw error; // ThalovantConnectionError: the link closed some other way
+  }
+}
+```
+
+Test for `ThalovantClientKeyRejectedError` first: it is a kind of
+`ThalovantHubRefusedError`, which is a kind of `ThalovantConnectionError`.
+
+`client.healthcheck()` is a snapshot and never waits. Right after the handshake
+its `connected` and `handshakeComplete` are true even on a link the hub is about
+to close; only `confirmed` says the hub holds the session. Over MQTT even that
+says only that the handshake completed: a broker relays no close, so a refusal
+cannot be seen there. To wait for the hub's side, use `checkHealth()`:
+
+```ts
+const health = await client.checkHealth(); // rejects with the refusal on a refused link
+if (!health.confirmed) console.log(health.lastError);
+```
+
 ## Sign in
 
 ```ts

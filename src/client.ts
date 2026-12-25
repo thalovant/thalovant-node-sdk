@@ -15,6 +15,7 @@ import {
 import { failureError, refusalBelongsToAsk, UNTRACKED_UTTERANCE_GRACE_MS } from "./refusal.js";
 import {
   ThalovantConnectionError,
+  ThalovantHubRefusedError,
   ThalovantNoReplyError,
   ThalovantRuntimeError,
   ThalovantTimeoutError,
@@ -53,8 +54,10 @@ import {
   HiveMessage,
   refusalAfterHandshake,
   type SendOptions,
+  type SessionVerdict,
   TransportConnectionInfo,
   TransportHealth,
+  VERDICT_WAIT_LIMIT_MS,
 } from "./transport.js";
 
 export type EventHandler = (event: ThalovantEvent) => void | Promise<void>;
@@ -103,6 +106,8 @@ export class ThalovantClient {
   private linkProven = false;
   /** Counts close() calls: each ends the questions waiting for a link. */
   private closes = 0;
+  /** Woken when close() is called: the sends waiting for the hub's verdict on their session. */
+  private readonly closeWakers = new Set<() => void>();
   // Retain timed-out work until both its connect and cleanup settle. A later
   // call may time out waiting here, but may never race an abandoned session.
   private lifecycle: Promise<void> = Promise.resolve();
@@ -254,6 +259,9 @@ export class ThalovantClient {
     this.linkProven = false;
     this.connected = false;
     this.lifecycleGeneration += 1;
+    // Now, not when the cleanup is done: a send that waits for the hub's
+    // verdict is told the caller hung up as soon as the caller does.
+    for (const wake of [...this.closeWakers]) wake();
     this.cancelConnect?.();
     const closing = this.lifecycle.then(() => this.transport.disconnect());
     this.closing = closing;
@@ -275,8 +283,130 @@ export class ThalovantClient {
     return this.closing;
   }
 
+  /**
+   * The transport's health as it is this instant, without connecting or
+   * waiting. `connected` and `handshakeComplete` say this client finished the
+   * handshake; only `confirmed` says the hub holds the session, and right
+   * after an XX handshake it is still `false`. Use {@link checkHealth} to
+   * wait for the hub's side.
+   */
   healthcheck(): TransportHealth {
     return this.transport.healthcheck();
+  }
+
+  /**
+   * Connect if needed and return the health of a link the hub holds.
+   *
+   * `connect()` returns when this client has finished the handshake; after XX
+   * that is before the hub has judged it (see {@link emit}). On a WebSocket
+   * link just opened with XX this waits for the hub to send a frame, keep the
+   * link for the 750 ms refusal window, or close it. A link opened with KK,
+   * one past the window, HTTPS polling and MQTT add no wait.
+   *
+   * Rejects with {@link ThalovantClientKeyRejectedError} or
+   * {@link ThalovantHubRefusedError} when the hub refused the link: that is no
+   * state to poll again. A link that dropped any other way is in the snapshot
+   * (`connected` false, `lastError`). A link that looks up while the hub's
+   * verdict could not be had has `confirmed: false` and says so in
+   * `lastError`. Over MQTT and with a transport of the caller's own no
+   * refusal can be seen.
+   *
+   * `timeoutMs` bounds the connect, as in {@link connect}; `signal` ends the
+   * connect and the wait.
+   */
+  async checkHealth(timeoutMs?: number, signal?: AbortSignal): Promise<TransportHealth> {
+    await this.connect(timeoutMs, signal);
+    const verdict = this.transport.sessionVerdict?.();
+    if (verdict) {
+      await this.verdictSettled(verdict, signal);
+      // The hub's verdict stands, whatever the caller's signal did meanwhile.
+      const refusal = verdict.refusal();
+      if (refusal) throw refusal;
+      if (signal?.aborted) throw operationAbortedError();
+    }
+    const health = this.transport.healthcheck();
+    if (health.connected && health.handshakeComplete && health.confirmed === false) {
+      return { ...health, lastError: health.lastError ?? "The hub has not confirmed this session." };
+    }
+    return health;
+  }
+
+  /**
+   * Resolve once `verdict` settles, the caller closes this client, `signal`
+   * aborts, or the wait reaches its limit. Never rejects: the caller reads
+   * the verdict afterwards. Running out of time is not acceptance.
+   */
+  private verdictSettled(verdict: SessionVerdict, signal?: AbortSignal): Promise<void> {
+    // A signal that aborted earlier (during the write, say) fires no event now.
+    if (verdict.settled || signal?.aborted) return Promise.resolve();
+    return new Promise<void>((resolve) => {
+      const done = (): void => {
+        clearTimeout(timer);
+        withdraw();
+        this.closeWakers.delete(done);
+        signal?.removeEventListener("abort", done);
+        resolve();
+      };
+      const timer = setTimeout(done, VERDICT_WAIT_LIMIT_MS);
+      this.closeWakers.add(done);
+      signal?.addEventListener("abort", done, { once: true });
+      const withdraw = verdict.onSettled(done);
+    });
+  }
+
+  /**
+   * Write one fire-and-forget frame on the link `connect()` just returned,
+   * then wait until the hub is known to hold the session it went out on.
+   *
+   * The handshake ending on this side is not the hub accepting it: after XX
+   * the hub's refusal is a close that reaches this client after the frame is
+   * already on the wire, and nothing reads it if the send has returned. So
+   * the write is followed by a wait on the session's verdict, which is over
+   * at once on a link the hub is known to hold. The frame goes out first: a
+   * hub that accepts gets it without delay. It is never written twice.
+   *
+   * The verdict is taken hold of before the write and asked afterwards: the
+   * write can finish, the refusal be read and the transport move on to
+   * another session, all before this looks again.
+   *
+   * `signal` ends the wait: the send then rejects as aborted, unless the hub's
+   * verdict is already in. The frame is written by then, and stays written.
+   */
+  private async publish(write: () => Promise<void>, signal?: AbortSignal): Promise<void> {
+    const verdict = this.transport.sessionVerdict?.();
+    const closes = this.closes;
+    try {
+      await write();
+    } catch (error) {
+      // The close that refuses the session can land between the handshake and
+      // the write, and then the write fails as "not connected". Why the link
+      // stopped is the answer, once its reader has taken the close in.
+      // The caller's signal ends this wait too; the write's own error is then
+      // what is known, and says more than "aborted" would.
+      if (verdict && error instanceof ThalovantConnectionError && !(error instanceof ThalovantHubRefusedError)) {
+        await this.verdictSettled(verdict, signal);
+        const refusal = verdict.refusal();
+        if (refusal) throw refusal;
+      }
+      throw error;
+    }
+    if (!verdict || verdict.accepted) return;
+    // The caller closed the client during the write: nobody was waiting yet
+    // for that close to wake, so it is seen here.
+    if (this.closes !== closes && !verdict.settled) return;
+    await this.verdictSettled(verdict, signal);
+    if (verdict.accepted) return;
+    // The hub's verdict stands, whoever is closing the client meanwhile.
+    const refusal = verdict.refusal();
+    if (refusal) throw refusal;
+    if (signal?.aborted) throw operationAbortedError();
+    // The caller hung up while the hub had said nothing: not the hub's answer.
+    if (this.closes !== closes) return;
+    throw new ThalovantConnectionError(
+      verdict.ended
+        ? "The hub link closed right after the handshake, before the hub had confirmed the session; the message may not have reached the hub."
+        : "The hub did not confirm the session in time; the message may not have reached the hub.",
+    );
   }
 
   connectionInfo(): TransportConnectionInfo {
@@ -372,10 +502,38 @@ export class ThalovantClient {
   }
 
   /**
-   * Send a bus message. `options.signal` withdraws it while it has not gone
-   * out yet: while the connection is being made (which carries on for other
-   * callers), or while it waits behind other frames. A frame already being
-   * written is finished.
+   * Send a bus message, without waiting for an answer to it.
+   *
+   * Returning means two things: the message was written to the link in full,
+   * and the hub holds the session it was written on. The second is not a
+   * given on a link opened a moment ago: after an XX handshake (the first
+   * connection with a key, or a key the hub has not pinned) the hub's refusal
+   * arrives only as a close, after this client is done. So on a WebSocket
+   * whose hub has not sent anything under the session's keys yet, this waits
+   * for the close or for the 750 ms in which a close is still a refusal
+   * (`REFUSAL_SETTLE_MS`, counted from the end of the handshake). A link past
+   * that, one the hub has spoken on, one opened with KK, and HTTPS polling,
+   * where each send is answered, add no wait.
+   *
+   * Rejects with {@link ThalovantClientKeyRejectedError} when the hub refused
+   * this client's key, {@link ThalovantHubRefusedError} for any other refusal
+   * of the credentials, and {@link ThalovantConnectionError} when the link
+   * ended otherwise before the hub confirmed the session. The message did not
+   * reach the hub's bus in the first two cases and may not have in the third.
+   * It is never written a second time.
+   *
+   * What returning cannot say: what the hub did with the message. One it
+   * drops or denies afterwards, a link that dies with the bytes on the way,
+   * and a refusal later than the window all look like success here; use
+   * {@link ask} when an answer matters. Over MQTT and with a transport of the
+   * caller's own there is no close to read, and returning only means the
+   * message was written. The same holds when the caller closes the client
+   * while this waits: it returns at once.
+   *
+   * `options.signal` withdraws the message while it has not gone out yet:
+   * while the connection is being made (which carries on for other callers),
+   * or while it waits behind other frames. A frame already being written is
+   * finished.
    */
   async emit(
     eventType: string,
@@ -387,7 +545,7 @@ export class ThalovantClient {
     if (eventType !== EVENT_RECOGNIZER_LOOP_UTTERANCE) {
       await this.connect();
       if (options.signal?.aborted) throw operationAbortedError();
-      await this.transport.emitBus(eventType, data, this.contextWithIdentityMetadata(context), options);
+      await this.publish(() => this.transport.emitBus(eventType, data, this.contextWithIdentityMetadata(context), options), options.signal);
       return;
     }
     // A fire-and-forget utterance: nothing will wait on it, but the hub may
@@ -406,7 +564,7 @@ export class ThalovantClient {
     await this.connect();
     if (options.signal?.aborted) throw operationAbortedError();
     this.recordUntrackedSend();
-    await this.transport.emitBus(eventType, data, this.contextWithIdentityMetadata(context), options);
+    await this.publish(() => this.transport.emitBus(eventType, data, this.contextWithIdentityMetadata(context), options), options.signal);
   }
 
   /**
@@ -570,8 +728,9 @@ export class ThalovantClient {
     if (!this.transport.sendHiveMessage) {
       throw new ThalovantUnsupportedProtocolError("This transport does not support HiveMind frames.");
     }
+    const sendHiveMessage = this.transport.sendHiveMessage.bind(this.transport);
     await this.connect();
-    await this.transport.sendHiveMessage({
+    await this.publish(() => sendHiveMessage({
       msg_type: kind,
       payload: {
         msg_type: "bus",
@@ -581,7 +740,7 @@ export class ThalovantClient {
       },
       metadata: {},
       route: [],
-    } as never);
+    } as never));
   }
 
   /**

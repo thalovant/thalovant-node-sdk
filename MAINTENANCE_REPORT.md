@@ -1,5 +1,24 @@
 # Maintenance report
 
+## 2026-12-24 - A send that returns means the hub holds the session
+
+Before: `emit()`, `reply()`, `sendUtterance()`, `sendAction()`, `sendCode()`, `propagate()`, `escalate()` and `broadcast()` on `ThalovantClient` (and the same sends on `ThalovantConversation` and `HubSession`) resolved once their frame was written. On a first-contact (XX) WebSocket link the hub answers the client's key only after the handshake, by keeping the link or closing it, so a send made right after `connect()` reported success on a link the hub was closing, and the message was lost without a word. `healthcheck()` said the link was up.
+
+Now: each session carries a verdict (`SessionVerdict`, `src/transport-core.ts`). A send writes its frame once, at once, then waits for the verdict of the session it wrote on (`ThalovantClient.publish`, `src/client.ts`): no wait after KK or once the hub has sent anything; otherwise until the link has stayed open 750 ms after the handshake. A close with 1000, 1005 or 1008 before that rejects the send with `ThalovantClientKeyRejectedError` (after XX) or `ThalovantHubRefusedError`; any other close with `ThalovantConnectionError`. `checkHealth()` is new and waits the same way; `healthcheck()` stays synchronous and gains `confirmed`. HTTPS polling and MQTT do not wait. `intents()` and the other inventory calls send through `emit()`, so on a refused link they now reject with the refusal instead of timing out.
+
+What a user sees: the first send on a first-contact WebSocket link takes up to 750 ms longer when the hub stays silent (measured from the end of the handshake, so a send made later waits less or not at all); sends on a refused link now reject instead of resolving.
+
+Verification, on a laptop with Node 22, in-process fake hubs only:
+
+- `test/sent-means-accepted.test.ts`: 63 tests, 63 pass.
+- The same file against unfixed `main` (5dd9d00): 60 of 63 fail. 27 are the defect itself (the send returned where the client-key-rejected error is expected); `intents()` on a refused link timed out; the rest need `confirmed`, `checkHealth()` or the session verdict, which `main` does not have.
+- Review round on the PR: the hooks that take the internal verdict type are now `@internal` too (the published typings named a type that is stripped from them), a signal that aborted during the write ends the wait, a refusal already read wins over the signal in `checkHealth()`, a `close()` made during the write ends the send at once, and the notes say what `intents()`, MQTT `confirmed` and `close()` really do. Five of the six tests added for it fail without those fixes; the sixth is the `intents()` case above.
+- The 25 existing test files that touch the client, the transports or the session: 643 tests, 642 pass, 1 skipped, 0 fail.
+- `contracts/sdk-parity.json` records Python reference `afabee10879a` (thalovant-python-sdk #134) next to `3d1da709c8ed`, binds the new test file to `runtime`, and carries the new hashes of the changed files.
+- Not done: the full suite on Node 20 and 24 (left to CI), a production hub, a device, a real browser socket.
+
+Transparency Report: AI model Claude Fable 5.2 (Claude Code). Actions: read the reference change, wrote the implementation, the tests and these notes, ran the checks above. Oversight: delegated task; CI and automated review on the PR; no line-by-line human review before the PR was opened.
+
 ## 2026-12-17: records Python reference 3518b4993cd9
 
 Changed: `contracts/sdk-parity.json` only. In the Python SDK a connection attempt no longer holds the session's lock, so a redial that hangs blocks neither later questions nor `close()` (thalovant-python-sdk #131). Read, not reproduced: `HubSession.warm()` and `probe()` here run their dial inside `exclusive`, a later question's first `ensure()` joins an attempt that outlived an earlier question with no bound of its own, and `close()` queues on `exclusive`, so the same defect is probably present (`src/session.ts`). No code change in this entry; it is listed for a follow-up.
