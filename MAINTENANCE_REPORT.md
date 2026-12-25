@@ -6,9 +6,11 @@ Before: a session question's `timeoutMs` did not count the wait for the session'
 
 Changed: `src/question.ts` (`QuestionSend`, the unsent mark and the handed window, all internal), `src/client.ts` (`ask`, `askReserved`, `linkProof`), `src/session.ts` (`within`, `exclusive`, `linkForQuestion`, `dropWithin`, `close`), `src/transport-core.ts` (`sendHiveMessage`). New test `test/question-deadline.test.ts`, bound to `session` and `runtime` in `contracts/sdk-parity.json`. No exported type changes and no new reference digest. `CHANGELOG.md`, `README.md`, `FAQ.md`, `QUICK_FACTS.md`, `AUDIT.md`.
 
-Verification, in-process fakes only: the new file on 0.13.14: all 10 tests fail. With the change it passes, and so do the session, dropped-link, ask-deadline, home-link and client-lifecycle files. The full suite runs in CI. Not tried against a real hub or on a device.
+Added after the first automated review: a timeout below 50 ms is not started again by the client, an invalid one is always refused, and the limits of a custom transport and of a late close are written down.
 
-Transparency Report: AI model Claude Opus 5.6 (Claude Code). Actions: judged nine open review comments against `main`, wrote the changes, the tests and these notes. Oversight: delegated task; CI and automated review on the PR; no line-by-line human review before the PR was opened.
+Verification, in-process fakes only: the new file on 0.13.14: none of its 13 tests pass. With the change it passes, and so do the session, dropped-link, ask-deadline, home-link and client-lifecycle files. The full suite runs in CI. Not tried against a real hub or on a device.
+
+Transparency Report: AI model Claude Opus 5.6 (Claude Code). Actions: judged ten open review comments against `main`, wrote the changes, the tests and these notes. Oversight: delegated task; CI and automated review on the PR; no line-by-line human review before the PR was opened.
 
 ## 2026-12-24 - A send that returns means the hub holds the session
 

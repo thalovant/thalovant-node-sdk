@@ -877,7 +877,7 @@ export class ThalovantClient {
     const replySettleMs = replyWindow(options.replySettleMs ?? this.replySettleMs);
     const emptyReplyWaitMs = replyWindow(options.emptyReplyWaitMs ?? this.emptyReplyWaitMs);
     if (options.signal?.aborted) throw operationAbortedError();
-    const timeoutError = () => new ThalovantTimeoutError(`Hub did not finish handling the utterance within ${budgetMs}ms.`);
+    const timeoutError = () => new ThalovantTimeoutError(`Hub did not finish handling the utterance within ${Math.ceil(budgetMs)}ms.`);
     const lang = options.lang ?? "en-us";
     const requestId = options.requestId ?? newRequestId();
     const sessionId = options.sessionId ?? newSessionId();
@@ -1093,7 +1093,7 @@ export class ThalovantClient {
         // `handled` is set only by the hub's own end of turn, accepted inside
         // the deadline. The deadline ends the collection too, and that is a
         // hub that never said it finished.
-        if (handled) throw new ThalovantNoReplyError(`Hub handled the utterance but did not emit a speak reply within ${budgetMs}ms.`);
+        if (handled) throw new ThalovantNoReplyError(`Hub handled the utterance but did not emit a speak reply within ${Math.ceil(budgetMs)}ms.`);
         throw timeoutError();
       }
       const replyText = fragments.join(" ");

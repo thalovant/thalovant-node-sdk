@@ -54,8 +54,6 @@ const SETTLE_CHECK_MS = 50;
 const WATCH_MS = 1_000;
 /** The longest single timer a runtime accepts, in milliseconds. */
 const MAX_TIMER_MS = 2_147_483_647;
-/** A wait shorter than this, in milliseconds, is not taken out of a question's timeout. */
-const NOTICEABLE_MS = 50;
 
 /** Whether the client's last close was the hub turning its credentials away. */
 /** The refusal a closed link's hub gave right after its handshake, or undefined. */
@@ -417,7 +415,8 @@ export class HubSession {
    * other calls and for the link, the sending and the answer. Without one, the
    * 12 seconds start when the session's earlier calls are done. A question that
    * runs out of time or is aborted before its first byte is never sent, and
-   * the link stays up.
+   * the link stays up. That needs one of the SDK's transports: once a
+   * `transport` of your own has the question, the SDK cannot take it back.
    */
   async ask(
     ...args: Parameters<HubSessionClient["ask"]>
@@ -425,16 +424,16 @@ export class HubSession {
     const [text, options] = args;
     const signal = options?.signal;
     const timeoutMs = options?.timeoutMs;
-    // One that is no duration is the client's to refuse.
-    const limit = timeoutMs !== undefined && timeoutMs > 0 && Number.isFinite(timeoutMs)
-      ? performance.now() + timeoutMs : undefined;
+    const valid = timeoutMs !== undefined && timeoutMs > 0 && Number.isFinite(timeoutMs);
+    const limit = valid ? performance.now() + timeoutMs : undefined;
     return this.exclusive(async () => {
       const began = performance.now();
       const deadline = limit ?? began + 12_000;
       const { client, wait } = await this.linkForQuestion(deadline, signal);
       let asked = options;
       const left = deadline - performance.now();
-      if (wait || (limit !== undefined && timeoutMs! - left >= NOTICEABLE_MS)) {
+      // A timeout that is no duration goes on as it is: the client refuses it.
+      if (valid || (wait && timeoutMs === undefined)) {
         if (left <= 0) throw new ThalovantTimeoutError(NOT_BACK_IN_TIME);
         asked = { ...options, waitForRecovery: options?.waitForRecovery ?? (timeoutMs === undefined), timeoutMs: left };
         if (wait) handWindow(asked, wait);
@@ -632,7 +631,12 @@ export class HubSession {
       tick();
     });
   }
-  /** Terminal; waits for admitted work and reports cleanup failure. */
+  /**
+   * Terminal; waits for admitted work and reports cleanup failure. It does not
+   * wait for a dial that nobody waits for: a client that comes up afterwards is
+   * closed at once, and if that fails another `close()` tries it again and
+   * reports it.
+   */
   close(): Promise<void> {
     this.closed = true;
     for (const wake of [...this.wakers]) wake();

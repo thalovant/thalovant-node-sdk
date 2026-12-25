@@ -130,6 +130,6 @@ The hub finished the request and spoke nothing, so there is no reply to return. 
 
 ## My question timed out or was aborted while another call was using the session. Was it sent?
 
-No (0.13.15). A question whose `timeoutMs` runs out, or whose `signal` aborts, while it waits its turn, for the session, for the link or behind another message, is never written, and the link stays up for the others. One that was already being written may have reached the hub: check the result before you ask again.
+No (0.13.15). A question whose `timeoutMs` runs out, or whose `signal` aborts, while it waits its turn, for the session, for the link or behind another message, is never written, and the link stays up for the others. With a `transport` of your own the SDK cannot take back a question it has handed over, so there a timeout does not prove that it was not sent. One that was already being written may have reached the hub: check the result before you ask again.
 
 **Managed hub recovery.** By default, `ask()` waits 12 seconds. If a managed hub confirms it queued this question during recovery, the client allows up to 45 extra seconds once, without resending. A silent hub gets no extra time. Set `timeoutMs` for a fixed deadline; on a `HubSession` it covers the whole call, the wait for the session's other calls and for the link included. With an explicit deadline, set `waitForRecovery: true` only if you also want that extra time.

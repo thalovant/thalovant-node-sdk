@@ -283,3 +283,67 @@ test("a wait that ends keeps what a newer connection proved", { timeout: 30_000 
   assert.ok(took > 700, `gave up after ${took} ms: the link that came back was forgotten`);
   await client.close();
 });
+
+test("a short timeout is not started again by the client", async () => {
+  const transport = new HeldTransport();
+  const client = over(transport);
+  let redials = 0;
+  const session = new HubSession(async () => {
+    // Part of the timeout goes to the dial.
+    if (redials++ > 0) await sleep(30);
+    await client.connect();
+    return client;
+  }, { warm: false });
+  assert.equal((await session.ask("first")).text, "done");
+  transport.lose();
+  const emitBus = transport.emitBus.bind(transport);
+  transport.emitBus = async (...args: Parameters<typeof emitBus>) => {
+    // The thread is held past the caller's deadline, not past a new one.
+    const until = asked + 65;
+    while (performance.now() < until);
+    return emitBus(...args);
+  };
+  const asked = performance.now();
+  await refused(session.ask("second", { timeoutMs: 60 }), 1000);
+  await sleep(20);
+  assert.equal(transport.questions(), 1);
+  await session.close();
+});
+
+test("a timeout that is no duration is refused after a reconnect too", async () => {
+  const live = fake(async () => ({ text: "ok" }));
+  const transport = new HeldTransport();
+  let dials = 0;
+  const session = new HubSession(async () => {
+    dials += 1;
+    if (dials === 1) return live.value;
+    if (dials === 2) throw new ThalovantConnectionError("the hub is away");
+    const client = over(transport);
+    await client.connect();
+    return client;
+  }, { warm: false });
+  await session.ask("first");
+  live.state.phase = "closed";
+  await refused(session.ask("second", { timeoutMs: -1 }), 5000);
+  assert.deepEqual([dials, transport.questions()], [3, 0]);
+  await session.close();
+});
+
+test("a client that comes up after close() and fails to close is tried again by close()", async () => {
+  let connected!: (client: HubSessionClient) => void;
+  const live = fake(async () => ({ text: "ok" }));
+  let failing = true;
+  live.value.close = async () => {
+    if (failing) throw new Error("still open");
+    live.state.closed += 1;
+  };
+  const session = new HubSession(() => new Promise(resolve => { connected = resolve; }));
+  await sleep(10);
+  await session.close();
+  connected(live.value);
+  await sleep(10);
+  await assert.rejects(() => session.close(), /still open/);
+  failing = false;
+  await session.close();
+  assert.equal(live.state.closed, 1);
+});

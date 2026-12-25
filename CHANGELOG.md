@@ -7,16 +7,18 @@
 What may change for you:
 
 - `HubSession.ask()` with a `timeoutMs` now ends on time. Before, the wait for the session's other calls and the first dial were not counted, so the call could take much longer. You may see `ThalovantTimeoutError` where the call used to end late. Without a `timeoutMs` the 12 seconds still start when the session's earlier calls are done, but a dial that takes longer than that now ends the call.
-- `HubSession.close()` no longer waits for a dial that hangs. A link that still comes up is closed as soon as it does, so your `connect` function can finish after `close()` has resolved.
+- `HubSession.close()` no longer waits for a dial that hangs. A link that still comes up is closed as soon as it does, so your `connect` function can finish after `close()` has resolved. If closing that late link fails, nobody is told; calling `close()` again tries it once more and reports it.
 - `signal` now ends the wait for the session and for the dial at once.
 
 What was wrong, and is fixed:
 
-- **A question that ran out of time in line could still be sent, and took the link down.** `ask()` rejected at its deadline while the question stayed queued behind another message, and it was written later. The session also closed the healthy connection. Now such a question is never written, and the link stays up for the others.
+- **A question that ran out of time in line could still be sent, and took the link down.** `ask()` rejected at its deadline while the question stayed queued behind another message, and it was written later. The session also closed the healthy connection. Now such a question is never written, and the link stays up for the others. With a `transport` of your own this holds until the question is handed to it; after that a timeout does not prove that it was not sent.
 - **Two recovery windows in a row.** A question may wait 6 seconds for a dropped link. The session and then its client each counted their own. It is one window now.
 - **A question could be sent after that window** when another message held the link. The time is checked again just before the first byte.
 - **A wait that ended forgot a newer connection.** If the link had come back inside the window and dropped again, the next question failed at once instead of waiting.
 - **A redial that hangs** is given up after one window, as in the Python SDK (thalovant-python-sdk #131): the next question does not spend another window on the same dial.
+
+- **A `timeoutMs` that is no duration** (such as `-1`) could be replaced by a good one after a reconnect, and the question was sent. It is refused.
 
 Tests: `test/question-deadline.test.ts`.
 
