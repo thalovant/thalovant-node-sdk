@@ -1,4 +1,14 @@
-import { NOT_BACK_IN_TIME, NotSentError, QuestionWait, worthWaitingFor } from "./question.js";
+import {
+  NOT_BACK_IN_TIME,
+  NotSentError,
+  QuestionLateError,
+  QuestionSend,
+  QuestionWait,
+  handedWindow,
+  markUnsent,
+  worthWaitingFor,
+  type QuestionSendOptions,
+} from "./question.js";
 import { replyClaimMetadata } from "./events.js";
 import {
   EVENT_AUDIO_QUEUE,
@@ -103,7 +113,11 @@ export class ThalovantClient {
   // Whether this client has had a link since it was last closed and since a
   // question last waited for one in vain. Only then does a question wait for
   // the link: a hub that was away all along is said at once (question.ts).
-  private linkProven = false;
+  // It is 0 when it does not, and else the number of the latest link that came
+  // up (`linksProven` counts them), so that a wait which ends takes back only
+  // what was known when it began.
+  private linkProof = 0;
+  private linksProven = 0;
   /** Counts close() calls: each ends the questions waiting for a link. */
   private closes = 0;
   /** Woken when close() is called: the sends waiting for the hub's verdict on their session. */
@@ -204,7 +218,7 @@ export class ThalovantClient {
           const ready = this.transport.healthcheck();
           if (ready.connected && ready.handshakeComplete) {
             this.connected = true;
-            this.linkProven = true;
+            this.linkProof = ++this.linksProven;
             resolve();
             return;
           }
@@ -256,7 +270,7 @@ export class ThalovantClient {
   /** Cancel pending connects and close within a caller budget (default 6000ms). */
   async close(timeoutMs?: number): Promise<void> {
     this.closes += 1;
-    this.linkProven = false;
+    this.linkProof = 0;
     this.connected = false;
     this.lifecycleGeneration += 1;
     // Now, not when the cleanup is done: a send that waits for the hub's
@@ -829,16 +843,32 @@ export class ThalovantClient {
       signal?: AbortSignal;
     } = {},
   ): Promise<ThalovantReply> {
-    if (options.signal?.aborted) throw operationAbortedError();
-    const requestId = options.requestId ?? newRequestId();
-    return this.withReplyReservation("ask", requestId, () => this.askReserved(text, { ...options, requestId }));
+    const question = new QuestionSend(Infinity);
+    try {
+      if (options.signal?.aborted) throw operationAbortedError();
+      const requestId = options.requestId ?? newRequestId();
+      return await this.withReplyReservation("ask", requestId, () => this.askReserved(text, { ...options, requestId }, question, handedWindow(options)));
+    } catch (error) {
+      if (question.withdraw()) markUnsent(error);
+      throw error;
+    } finally {
+      // Whatever ended the ask, a question that is still queued stays unsent.
+      question.withdraw();
+    }
   }
 
-  private async askReserved(text: string, options: NonNullable<Parameters<ThalovantClient["ask"]>[1]>): Promise<ThalovantReply> {
+  /** `wait` is the recovery window a session already opened for this question; it goes on here. */
+  private async askReserved(
+    text: string,
+    options: NonNullable<Parameters<ThalovantClient["ask"]>[1]>,
+    question: QuestionSend,
+    wait: QuestionWait | undefined,
+  ): Promise<ThalovantReply> {
     const prompt = text.trim();
     if (!prompt) throw new Error("ask() requires a non-empty text prompt.");
     const timeoutMs = requestTimeout(options.timeoutMs);
     let deadline = performance.now() + timeoutMs;
+    question.sendBy = deadline;
     let canWait = options.waitForRecovery ?? (options.timeoutMs === undefined);
     let admitted = false;
     let budgetMs = timeoutMs;
@@ -847,7 +877,7 @@ export class ThalovantClient {
     const replySettleMs = replyWindow(options.replySettleMs ?? this.replySettleMs);
     const emptyReplyWaitMs = replyWindow(options.emptyReplyWaitMs ?? this.emptyReplyWaitMs);
     if (options.signal?.aborted) throw operationAbortedError();
-    const timeoutError = () => new ThalovantTimeoutError(`Hub did not finish handling the utterance within ${budgetMs}ms.`);
+    const timeoutError = () => new ThalovantTimeoutError(`Hub did not finish handling the utterance within ${Math.ceil(budgetMs)}ms.`);
     const lang = options.lang ?? "en-us";
     const requestId = options.requestId ?? newRequestId();
     const sessionId = options.sessionId ?? newSessionId();
@@ -856,7 +886,7 @@ export class ThalovantClient {
       { sessionId, siteId: this.identity.siteId, lang, requestId },
     );
     // A link that was up and dropped is waited for, briefly: see question.ts.
-    let wait: QuestionWait | undefined;
+    let proof = 0;
     const closes = this.closes;
     const stopped = (): boolean => this.closes !== closes || options.signal?.aborted === true;
     /** Come back with a link to send on, or throw why there is none. `cause` is what failed already. */
@@ -864,10 +894,14 @@ export class ThalovantClient {
       let failure = cause;
       for (;;) {
         if (failure !== undefined) {
-          if (stopped() || !this.linkProven || !worthWaitingFor(failure)) throw failure;
-          wait ??= new QuestionWait(deadline);
+          if (stopped() || !this.linkProof || !worthWaitingFor(failure)) throw failure;
+          if (!wait) {
+            wait = new QuestionWait(deadline);
+            proof = this.linkProof;
+          }
           if (!(await wait.pause(stopped))) {
-            if (wait.whole) this.linkProven = false;
+            // Unless a connection has come up since the window opened.
+            if (wait.whole && this.linkProof === proof) this.linkProof = 0;
             throw failure;
           }
           if (options.signal?.aborted) throw operationAbortedError();
@@ -900,13 +934,18 @@ export class ThalovantClient {
     let sawHandled = false;
     let handledContext: EventContext | undefined;
     let phaseTimer: ReturnType<typeof setTimeout> | undefined;
+    let lateTimer: ReturnType<typeof setTimeout> | undefined;
     let phase: "empty" | "settle" | undefined;
     let finish!: () => void;
     let reject!: (error: unknown) => void;
     const done = new Promise<void>((accept, fail) => { finish = accept; reject = fail; });
     const complete = (): void => { if (!terminal) { terminal = true; finish(); } };
     const fail = (error: unknown): void => { if (!terminal) { terminal = true; reject(error); } };
-    const onAbort = (): void => fail(operationAbortedError());
+    const onAbort = (): void => {
+      // Here, and not only once ask() has rejected: the question's turn can come in between.
+      question.withdraw();
+      fail(operationAbortedError());
+    };
     let timer = setTimeout(complete, Math.max(1, deadline - performance.now()));
     const startWindow = (kind: "empty" | "settle", duration: number): void => {
       if (phase === kind) return;
@@ -1015,16 +1054,32 @@ export class ThalovantClient {
           if (options.signal?.aborted) onAbort();
           if (performance.now() >= deadline) complete();
           if (terminal) return;
-          if (wait && wait.remaining() <= 0) throw new ThalovantConnectionError(NOT_BACK_IN_TIME);
+          if (wait) {
+            if (wait.remaining() <= 0) throw new ThalovantConnectionError(NOT_BACK_IN_TIME);
+            question.sendBy = wait.sendBy;
+            // Still behind another frame when the window ends: it is not sent.
+            clearTimeout(lateTimer);
+            lateTimer = setTimeout(() => {
+              if (question.withdraw()) fail(new ThalovantConnectionError(NOT_BACK_IN_TIME));
+            }, wait.remaining());
+          }
           try {
             admitted = true;
-            return await this.transport.emitBus(EVENT_RECOGNIZER_LOOP_UTTERANCE, utterancePayload(prompt, lang), context);
+            question.handOver();
+            const sending: QuestionSendOptions = { question };
+            return await this.transport.emitBus(EVENT_RECOGNIZER_LOOP_UTTERANCE, utterancePayload(prompt, lang), context, sending);
           } catch (error) {
             // A matching queue acknowledgement outranks a late local write error.
             if (queued) return;
             // Only a link that was gone before the first byte: anything else
             // may have reached the hub, and is never sent again.
-            if (!(error instanceof NotSentError)) throw error;
+            if (!(error instanceof NotSentError)) {
+              // Its own timeout ended first, and says so itself.
+              if (error instanceof QuestionLateError && !wait) { complete(); return; }
+              throw error;
+            }
+            question.queue();
+            clearTimeout(lateTimer);
             admitted = false;
             this.connected = false;
             await reachLink(error);
@@ -1042,7 +1097,7 @@ export class ThalovantClient {
         // `handled` is set only by the hub's own end of turn, accepted inside
         // the deadline. The deadline ends the collection too, and that is a
         // hub that never said it finished.
-        if (handled) throw new ThalovantNoReplyError(`Hub handled the utterance but did not emit a speak reply within ${budgetMs}ms.`);
+        if (handled) throw new ThalovantNoReplyError(`Hub handled the utterance but did not emit a speak reply within ${Math.ceil(budgetMs)}ms.`);
         throw timeoutError();
       }
       const replyText = fragments.join(" ");
@@ -1074,6 +1129,7 @@ export class ThalovantClient {
       clearTimeout(timer);
       clearInterval(monitor);
       clearTimeout(phaseTimer);
+      clearTimeout(lateTimer);
       options.signal?.removeEventListener("abort", onAbort);
       // Removed unconditionally: this SDK guarantees no listener outlives an
       // ask, and its suite checks that immediately on return. Holding one for

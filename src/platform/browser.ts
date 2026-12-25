@@ -166,8 +166,10 @@ export function defaultConfigPath(_filename: string): string {
   throw new ThalovantIdentityError("The Thalovant config file path is not available in browsers.");
 }
 
+/** An environment variable; a blank one counts as not set, so that it hides no other. */
 export function envVar(name: string): string | undefined {
-  return (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.[name];
+  const value = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.[name];
+  return value?.trim() ? value : undefined;
 }
 
 /**

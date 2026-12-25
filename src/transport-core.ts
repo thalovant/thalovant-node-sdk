@@ -1,4 +1,4 @@
-import { NotSentError } from "./question.js";
+import { NOT_BACK_IN_TIME, NotSentError, QuestionLateError, type QuestionSendOptions } from "./question.js";
 import { base64FromUtf8, base64ToBytes, bytesToBase64, bytesToHex, hexToBytes, utf8Decode, utf8Encode } from "./bytes.js";
 import { DEFAULT_USER_AGENT } from "./constants.js";
 import {
@@ -1169,11 +1169,14 @@ export class HiveMindHttpTransport extends EventTarget {
     if (!this.connected || !session) throw new NotSentError("Refusing to send before the v3 Noise session is established.");
     const epoch = this.connectionEpoch;
     const serialized = utf8Encode(JSON.stringify(message));
+    const question = (options as QuestionSendOptions | undefined)?.question;
+    question?.queue();
     const send = this.sendChain.then(async () => {
       // Withdrawn while queued: nothing was encrypted, so the session's nonce
       // has not moved and the next frame is unaffected.
       if (options?.signal?.aborted) throw withdrawnError();
       if (epoch !== this.connectionEpoch || session !== this.session) throw new NotSentError("Noise session changed before send.");
+      if (question && !question.begin()) throw new QuestionLateError(NOT_BACK_IN_TIME);
       try {
         let written = false;
         for (const frame of session.encryptMessage(serialized, true)) {

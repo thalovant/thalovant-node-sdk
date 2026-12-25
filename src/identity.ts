@@ -176,7 +176,9 @@ export class ThalovantIdentity {
       "default_master",
     ));
     this.siteId = required(input.siteId ?? input.site_id ?? input.site, "site_id");
-    this.defaultPort = numberValue(input.defaultPort ?? input.default_port ?? input.hub_http_port ?? input.port ?? 5679);
+    // A blank spelling hides no other. The order is the Python SDK's.
+    this.defaultPort = numberValue([input.default_port, input.defaultPort, input.port, input.hub_http_port]
+      .find(port => optional(port) !== undefined) ?? 5679);
     this.defaultPath = normalizePath(input.defaultPath ?? input.default_path ?? input.hub_http_path ?? input.path ?? input.uri_path);
     this.dataPlaneEndpoints = HubDataPlaneEndpoints.from(input);
     this.protocols = HubProtocolSettings.from(input);

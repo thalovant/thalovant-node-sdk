@@ -1,5 +1,17 @@
 # Maintenance report
 
+## 2026-12-25 - One question, one deadline
+
+Before: a session question's `timeoutMs` did not count the wait for the session's other calls or the first dial; a question that had timed out behind another message was still written; the session closed a healthy link for it; and the 6 seconds a question may wait for a dropped link could be spent twice. Now one deadline covers the call, one window covers the recovery, and a question that is still queued when its time ends is never written and leaves the link up.
+
+Changed: `src/question.ts` (`QuestionSend`, the unsent mark and the handed window, all internal), `src/client.ts` (`ask`, `askReserved`, `linkProof`), `src/session.ts` (`within`, `exclusive`, `linkForQuestion`, `dropWithin`, `close`), `src/transport-core.ts` (`sendHiveMessage`). New test `test/question-deadline.test.ts`, bound to `session` and `runtime` in `contracts/sdk-parity.json`. No exported type changes. `contracts/sdk-parity.json` records Python reference `6b71813d4c50` (thalovant-python-sdk #135). `CHANGELOG.md`, `README.md`, `FAQ.md`, `QUICK_FACTS.md`, `AUDIT.md`.
+
+Added after the first automated review: a timeout below 50 ms is not started again by the client, an invalid one is always refused, and the limits of a custom transport and of a late close are written down. Then the redaction and port cases of thalovant-python-sdk #135 (`src/redact.ts`, `src/identity.ts`, `src/protocols.ts`), compared with its function on 60,000 random strings: no difference. After the second automated review: `onAbort` in `askReserved` withdraws the question itself (a `signal` that aborted three microtasks after the message before the question ended rejected `ask()`, and the question was written all the same), and `envVar` (`src/platform/`) reads a blank variable as not set.
+
+Verification, in-process fakes only: the new file on 0.13.14: none of its 13 tests pass. With the change it passes, and so do the session, dropped-link, ask-deadline, home-link and client-lifecycle files. The full suite runs in CI. Not tried against a real hub or on a device.
+
+Transparency Report: AI model Claude Opus 5.6 (Claude Code). Actions: judged ten open review comments against `main`, wrote the changes, the tests and these notes. Oversight: delegated task; CI and automated review on the PR; no line-by-line human review before the PR was opened.
+
 ## 2026-12-24 - A send that returns means the hub holds the session
 
 Before: `emit()`, `reply()`, `sendUtterance()`, `sendAction()`, `sendCode()`, `propagate()`, `escalate()` and `broadcast()` on `ThalovantClient` (and the same sends on `ThalovantConversation` and `HubSession`) resolved once their frame was written. On a first-contact (XX) WebSocket link the hub answers the client's key only after the handshake, by keeping the link or closing it, so a send made right after `connect()` reported success on a link the hub was closing, and the message was lost without a word. `healthcheck()` said the link was up.

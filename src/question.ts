@@ -14,6 +14,7 @@ import {
   ThalovantHubKeyChangedError,
   ThalovantHubRefusedError,
 } from "./errors.js";
+import type { SendOptions } from "./transport-core.js";
 
 /** From the first failure: after this, the question is not sent any more. */
 export const QUESTION_WINDOW_MS = 6_000;
@@ -28,6 +29,72 @@ export const NOT_BACK_IN_TIME = "The hub link was not back in time; the question
 
 /** A link that was gone before the first byte of a message was written. */
 export class NotSentError extends ThalovantConnectionError {}
+
+/** A question whose time ran out while it was queued behind another frame. The link is sound. */
+export class QuestionLateError extends ThalovantConnectionError {}
+
+/**
+ * One question's way to its first byte: what tells a question that is still
+ * queued, behind another frame or a dial, from one the hub may have. The first
+ * can be withdrawn, and is then never written.
+ */
+export class QuestionSend {
+  private begun = false;
+  private withdrawn = false;
+
+  /** `sendBy`: nothing of the question is written at or after this (`performance.now()` ms). */
+  constructor(public sendBy: number) {}
+
+  /** Nothing is written yet, or what was tried wrote nothing: a transport calls it as it queues the frame. */
+  queue(): void {
+    this.begun = false;
+  }
+
+  /** Handed to a transport: unless that one says it is queued, some of it may be with the hub. */
+  handOver(): void {
+    this.begun = true;
+  }
+
+  /** Asked just before the first byte. False means it is too late, and nothing may be written. */
+  begin(): boolean {
+    if (this.withdrawn || performance.now() >= this.sendBy) return false;
+    this.begun = true;
+    return true;
+  }
+
+  /** Keep a queued question from ever being written. False when some of it may be with the hub already. */
+  withdraw(): boolean {
+    if (!this.begun) this.withdrawn = true;
+    return this.withdrawn;
+  }
+}
+
+/** What `ask` hands a transport beside the public send options. */
+export interface QuestionSendOptions extends SendOptions {
+  question?: QuestionSend;
+}
+
+// Kept beside the objects and not on them: callers see neither.
+const unsent = new WeakSet<object>();
+const windows = new WeakMap<object, QuestionWait>();
+
+/** Record that the question `error` ended was never written: that says nothing against the link. */
+export function markUnsent(error: unknown): void {
+  if (typeof error === "object" && error !== null) unsent.add(error);
+}
+
+export function isUnsent(error: unknown): boolean {
+  return typeof error === "object" && error !== null && unsent.has(error);
+}
+
+/** Let the client asked with `options` go on with the recovery window its session opened. */
+export function handWindow(options: object, wait: QuestionWait): void {
+  windows.set(options, wait);
+}
+
+export function handedWindow(options: object): QuestionWait | undefined {
+  return windows.get(options);
+}
 
 /** Whether `error` is a link that may come back. A refusal, or another key, is not. */
 export function worthWaitingFor(error: unknown): boolean {

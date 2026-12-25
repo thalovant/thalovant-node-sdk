@@ -1,5 +1,23 @@
 # Audit
 
+## 2026-12-25 - Fixed in 0.13.15: a question's time was counted in pieces, and a question already given up on could be sent
+
+Evidence: [`test/question-deadline.test.ts`](test/question-deadline.test.ts) on 0.13.14 (commit 9293a7a): none of its 13 tests pass.
+
+- `HubSession.ask()` ([`src/session.ts`](src/session.ts)) bounded neither the wait in the session's queue nor the first dial, could not be aborted there, and closed the client for every error that was no answer. Now `within()` bounds each step, and an error the client marks as unsent keeps a live client.
+- `ThalovantClient.ask()` ([`src/client.ts`](src/client.ts)) gave the transport nothing to withdraw a queued question with, and opened a second recovery window after the session's. `QuestionSend` ([`src/question.ts`](src/question.ts)) is asked just before the first byte (`sendHiveMessage`, [`src/transport-core.ts`](src/transport-core.ts)), and the session hands its `QuestionWait` over.
+- A `signal` that aborted as the message before the question ended rejected `ask()` before the question was withdrawn, and it was written. `onAbort` withdraws it first; the test aborts at each of 30 microtasks.
+- `linkProven` was one flag. `linkProof` numbers the connections, so an older wait cannot erase a newer one.
+- The entry of 2026-12-17 in `MAINTENANCE_REPORT.md` recorded Python reference `3518b4993cd9` without its session change. It is ported now: a dial that hangs holds neither a later question past its window nor `close()`, an unattended one (`warm()`, `run()`) included.
+- `redactUrlUserinfo()` ([`src/redact.ts`](src/redact.ts)) cut a line break directly after the `@` along with the credentials, cut the path of `mqtt:/alice@example.com` as if it were a login, rewrote `https:user:pw@host` instead of only cutting it, and showed a password that holds a backslash. A blank `defaultPort` hid a filled `port` ([`src/identity.ts`](src/identity.ts)). Both now follow thalovant-python-sdk #135 (`docs/question-deadlines-porting.md`), and a selected endpoint prints without `user:password@`. Tests: [`test/parity-0-14-2.test.ts`](test/parity-0-14-2.test.ts).
+
+Still open:
+
+- **A `transport` of your own** cannot say that a question is still queued inside it, so once it has the question the SDK assumes the hub may have it.
+- **A client that comes up after `HubSession.close()` and fails to close** is not reported by that `close()`. The session keeps it, and another `close()` tries again and reports the failure.
+- **A `connect` function that resolves with a client which is not connected yet.** The client makes the link itself, and when that fails the question ends at once. A Python session asks again inside the 6 seconds.
+- **A printed create result still shows the client record**, without its secrets. The Python SDK leaves the client out of its printed form.
+
 ## 2026-12-24 - Fixed in 0.13.14: a send reported success on a link the hub refused; open: questions and `connect()` on such a link
 
 Found by reading `main` at 5dd9d00 against thalovant-python-sdk #134, then shown by tests. `ThalovantClient.emit()` resolved as soon as `emitBus()` had written its frame, and `HiveMindWSSTransport` counts a link as up once this client has written the last XX handshake message (`handshakeDoneHere`, `completeHandshake()` in [`src/transport-core.ts`](src/transport-core.ts)). A hub that pinned another key for the client answers that message by closing. A send made in between resolved, and the close was read by nobody.

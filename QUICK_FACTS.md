@@ -10,7 +10,7 @@
 | Source of the entry point | `src/index.ts` |
 | Tests | `npm test` (builds with `tsc`, then `node --test dist/test/*.test.js`) |
 | Package check | `npm pack --dry-run` |
-| Parity contract | `contracts/sdk-parity.json`, checked by the `SDK parity` workflow; newest acknowledged reference digests `3d1da709c8ed` (Python main) and `afabee10879a` (thalovant-python-sdk #134, a send means the hub holds the session); older digests stay listed |
+| Parity contract | `contracts/sdk-parity.json`, checked by the `SDK parity` workflow; newest acknowledged reference digest `6b71813d4c50` (thalovant-python-sdk #135: question deadlines, redaction, identity port); older digests stay listed |
 | Conformance record | `contracts/conformance-results.json`, written by `npm run record-conformance` |
 | Release | merge to `main`; `.github/workflows/auto-release.yml` publishes the version in `package.json` when no tag has it |
 
@@ -114,4 +114,4 @@ Source: `src/client.ts`, `src/errors.ts`, `src/session.ts`. Shared cases: `test/
 - Idempotency: one fresh `crypto.randomUUID()` key per announcement; the same key replays the stored result (`Idempotency-Replayed: true`) and never re-sends (a replayed `failed` stays `failed`). Ids (hub, client, announcement) that are `.`, `..`, empty or hold `/ ? #`, a backslash or a control character are refused before any request (`intercomId`, `src/intercom.ts`). No request timeout is set by the SDK.
 - Tests: `test/intercom.test.ts`.
 
-**Managed hub recovery.** By default, `ask()` waits 12 seconds. If a managed hub confirms it queued this question during recovery, the client allows up to 45 extra seconds once, without resending. A silent hub gets no extra time. Set `timeoutMs` for a fixed deadline. With an explicit deadline, set `waitForRecovery: true` only if you also want that extra time.
+**Managed hub recovery.** By default, `ask()` waits 12 seconds. If a managed hub confirms it queued this question during recovery, the client allows up to 45 extra seconds once, without resending. A silent hub gets no extra time. Set `timeoutMs` for a fixed deadline; on a `HubSession` it covers the whole call, the wait for the session's other calls and for the link included. With an explicit deadline, set `waitForRecovery: true` only if you also want that extra time.

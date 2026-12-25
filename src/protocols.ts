@@ -1,4 +1,4 @@
-import { redactUrlUserinfo } from "./redact.js";
+import { redactUrlUserinfo, selectedHubEndpoint } from "./redact.js";
 import { trimSlashes, trimTrailingSlashes } from "./slashes.js";
 
 export type HubProtocol = "wss" | "https" | "mqtt";
@@ -137,7 +137,7 @@ export function selectDataPlaneEndpoint(
   for (const protocol of preferredProtocols) {
     if (!protocols.isEnabled(protocol)) continue;
     const endpoint = endpoints.endpointFor(protocol);
-    if (endpoint) return { protocol, endpoint };
+    if (endpoint) return selectedHubEndpoint(protocol, endpoint);
   }
   return undefined;
 }

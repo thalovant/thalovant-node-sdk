@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.13.15 — Unreleased
+
+**One question, one deadline.** From the automated review comments still open on merged pull requests.
+
+What may change for you:
+
+- `HubSession.ask()` with a `timeoutMs` now ends on time. Before, the wait for the session's other calls and the first dial were not counted, so the call could take much longer. You may see `ThalovantTimeoutError` where the call used to end late. Without a `timeoutMs` the 12 seconds still start when the session's earlier calls are done, but a dial that takes longer than that now ends the call.
+- `HubSession.close()` no longer waits for a dial that hangs. A link that still comes up is closed as soon as it does, so your `connect` function can finish after `close()` has resolved. If closing that late link fails, nobody is told; calling `close()` again tries it once more and reports it.
+- `signal` now ends the wait for the session and for the dial at once.
+
+What was wrong, and is fixed:
+
+- **A question that ran out of time in line could still be sent, and took the link down.** `ask()` rejected at its deadline while the question stayed queued behind another message, and it was written later. The session also closed the healthy connection. Now such a question is never written, and the link stays up for the others. With a `transport` of your own this holds until the question is handed to it; after that a timeout does not prove that it was not sent.
+- **Two recovery windows in a row.** A question may wait 6 seconds for a dropped link. The session and then its client each counted their own. It is one window now.
+- **A question could be sent after that window** when another message held the link. The time is checked again just before the first byte. A `signal` that aborts at the moment the other message ends withdraws the question at once.
+- **A wait that ended forgot a newer connection.** If the link had come back inside the window and dropped again, the next question failed at once instead of waiting.
+- **A redial that hangs** is given up after one window, as in the Python SDK (thalovant-python-sdk #131): the next question does not spend another window on the same dial.
+
+- **A `timeoutMs` that is no duration** (such as `-1`) could be replaced by a good one after a reconnect, and the question was sent. It is refused.
+- **Redaction cuts only `user:password@`**, by the same rules as the Python SDK (thalovant-python-sdk #135). Characters right after the `@` stay, `mqtt:/alice@example.com` is shown as it is (the `@` is in the path there), a URL behind a control character is read, and a password that holds a backslash is cut whole. A selected endpoint is printed without it too; its fields and its JSON are unchanged.
+- **A blank port in an identity** was refused or hid the others (`{ defaultPort: "", port: 5681 }`). The first of `default_port`, `defaultPort`, `port` and `hub_http_port` that is filled now counts, in this order, which is the Python SDK's; all blank is 5679. `fromEnv()` likewise skips a blank environment variable (`THALOVANT_HUB_HTTP_PORT=""` hid `THALOVANT_DEFAULT_PORT`). An identity with two different ports may therefore get another one than before.
+
+Tests: `test/question-deadline.test.ts`, `test/parity-0-14-2.test.ts`.
+
 ## 0.13.14 — Unreleased
 
 - **A send no longer reports success on a link the hub refused.** `emit()`, `reply()`, `sendUtterance()`, `sendAction()`, `sendCode()`, `propagate()`, `escalate()` and `broadcast()` on `ThalovantClient` (and so the same calls on `ThalovantConversation` and `HubSession`) resolved as soon as their frame was written. After an XX handshake that is too early: this client's key travels in the last handshake message, a hub that accepts it says nothing, and a hub that pinned another key closes the link. The frame was written, the call resolved, and the close arrived after nobody was looking. Seen with the Python SDK on a real hub: an identity file copied without its key folder, `sent` printed, nothing on the hub's bus. Ports thalovant-python-sdk #134 (its `docs/sent-means-accepted-porting.md`).
