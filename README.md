@@ -581,6 +581,6 @@ MIT. See [LICENSE](LICENSE).
 
 ## Waiting for a hub during recovery
 
-By default, `ask()` waits 12 seconds. If a managed hub confirms it queued this question during recovery, the client allows up to 45 extra seconds once, without resending. A silent hub gets no extra time. Set `timeoutMs` for a fixed deadline. With an explicit deadline, set `waitForRecovery: true` only if you also want that extra time.
+By default, `ask()` waits 12 seconds. If a managed hub confirms it queued this question during recovery, the client allows up to 45 extra seconds once, without resending. A silent hub gets no extra time. Set `timeoutMs` for a fixed deadline; on a `HubSession` it covers the whole call, the wait for the session's other calls and for the link included. With an explicit deadline, set `waitForRecovery: true` only if you also want that extra time.
 
 For a strict 12-second limit, use `await client.ask("Next train?", { timeoutMs: 12000 })`. A timeout does not prove a command failed. Check its result before trying again.

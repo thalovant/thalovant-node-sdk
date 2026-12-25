@@ -1,5 +1,15 @@
 # Maintenance report
 
+## 2026-12-25 - One question, one deadline
+
+Before: a session question's `timeoutMs` did not count the wait for the session's other calls or the first dial; a question that had timed out behind another message was still written; the session closed a healthy link for it; and the 6 seconds a question may wait for a dropped link could be spent twice. Now one deadline covers the call, one window covers the recovery, and a question that is still queued when its time ends is never written and leaves the link up.
+
+Changed: `src/question.ts` (`QuestionSend`, the unsent mark and the handed window, all internal), `src/client.ts` (`ask`, `askReserved`, `linkProof`), `src/session.ts` (`within`, `exclusive`, `linkForQuestion`, `dropWithin`, `close`), `src/transport-core.ts` (`sendHiveMessage`). New test `test/question-deadline.test.ts`, bound to `session` and `runtime` in `contracts/sdk-parity.json`. No exported type changes and no new reference digest. `CHANGELOG.md`, `README.md`, `FAQ.md`, `QUICK_FACTS.md`, `AUDIT.md`.
+
+Verification, in-process fakes only: the new file on 0.13.14: all 10 tests fail. With the change it passes, and so do the session, dropped-link, ask-deadline, home-link and client-lifecycle files. The full suite runs in CI. Not tried against a real hub or on a device.
+
+Transparency Report: AI model Claude Opus 5.6 (Claude Code). Actions: judged nine open review comments against `main`, wrote the changes, the tests and these notes. Oversight: delegated task; CI and automated review on the PR; no line-by-line human review before the PR was opened.
+
 ## 2026-12-24 - A send that returns means the hub holds the session
 
 Before: `emit()`, `reply()`, `sendUtterance()`, `sendAction()`, `sendCode()`, `propagate()`, `escalate()` and `broadcast()` on `ThalovantClient` (and the same sends on `ThalovantConversation` and `HubSession`) resolved once their frame was written. On a first-contact (XX) WebSocket link the hub answers the client's key only after the handshake, by keeping the link or closing it, so a send made right after `connect()` reported success on a link the hub was closing, and the message was lost without a word. `healthcheck()` said the link was up.

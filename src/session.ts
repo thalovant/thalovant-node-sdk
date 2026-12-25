@@ -1,4 +1,4 @@
-import { NOT_BACK_IN_TIME, QuestionWait, worthWaitingFor } from "./question.js";
+import { NOT_BACK_IN_TIME, QuestionWait, handWindow, isUnsent, worthWaitingFor } from "./question.js";
 import {
   ThalovantClient,
   ThalovantSubscription,
@@ -54,6 +54,8 @@ const SETTLE_CHECK_MS = 50;
 const WATCH_MS = 1_000;
 /** The longest single timer a runtime accepts, in milliseconds. */
 const MAX_TIMER_MS = 2_147_483_647;
+/** A wait shorter than this, in milliseconds, is not taken out of a question's timeout. */
+const NOTICEABLE_MS = 50;
 
 /** Whether the client's last close was the hub turning its credentials away. */
 /** The refusal a closed link's hub gave right after its handshake, or undefined. */
@@ -103,6 +105,10 @@ export class HubSession {
   private linkProven = false;
   /** An attempt to connect that is under way; it can outlast the question that started it. */
   private dialing: Promise<HubSessionClient> | undefined;
+  /** A question waited a whole window for `dialing` in vain: the next one does not. */
+  private dialSpent = false;
+  /** The close of `retired` that is under way. */
+  private cleaning: Promise<void> | undefined;
   private subscriptions = new Map<
     symbol,
     { name: string; handler: EventHandler; bound?: ThalovantSubscription }
@@ -204,8 +210,45 @@ export class HubSession {
       this.subscriptions.delete(id);
     });
   }
-  private exclusive<T>(operation: () => Promise<T>): Promise<T> {
-    const result = this.queue.then(async () => {
+  /**
+   * `work`, waited for until `deadline` (`performance.now()` ms), until
+   * `signal` aborts or, with `untilClosed`, until the session is closed. The
+   * work itself goes on.
+   */
+  private within<T>(
+    work: Promise<T>,
+    limit: { deadline?: number; signal?: AbortSignal; late?: () => Error; untilClosed?: boolean },
+  ): Promise<T> {
+    const { deadline, signal, late, untilClosed } = limit;
+    return new Promise<T>((resolve, reject) => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const end = (settle: () => void): void => {
+        clearTimeout(timer);
+        signal?.removeEventListener("abort", onAbort);
+        this.wakers.delete(onClose);
+        settle();
+      };
+      const onAbort = (): void => end(() => reject(abortError()));
+      const onClose = (): void => end(() => reject(new ThalovantConnectionError("Hub session is closed")));
+      const tick = (): void => {
+        const left = deadline! - performance.now();
+        if (left > 0) timer = setTimeout(tick, Math.min(left, MAX_TIMER_MS));
+        else end(() => reject(late!()));
+      };
+      work.then(value => end(() => resolve(value)), error => end(() => reject(error)));
+      if (signal?.aborted) return onAbort();
+      if (untilClosed && this.closed) return onClose();
+      signal?.addEventListener("abort", onAbort, { once: true });
+      if (untilClosed) this.wakers.add(onClose);
+      if (deadline !== undefined && late) timer = setTimeout(tick, Math.min(Math.max(0, deadline - performance.now()), MAX_TIMER_MS));
+    });
+  }
+  /** `operation` in its turn. With a `limit` it is never started once that has passed. */
+  private exclusive<T>(operation: () => Promise<T>, limit?: { deadline?: number; signal?: AbortSignal }): Promise<T> {
+    let withdrawn = false;
+    const turn = this.queue;
+    const result = turn.then(async () => {
+      if (withdrawn) return undefined as never;
       this.active = true;
       try {
         return await operation();
@@ -217,13 +260,25 @@ export class HubSession {
       () => {},
       () => {},
     );
-    return result;
+    if (!limit) return result;
+    return this.within(turn, {
+      ...limit,
+      late: () => new ThalovantTimeoutError("Another call held the hub session for this question's whole timeout; the question was not sent."),
+    }).then(() => result, (error: unknown) => {
+      withdrawn = true;
+      throw error;
+    });
   }
-  private async cleanup(): Promise<void> {
-    if (this.retired) {
-      await this.retired.close();
-      this.retired = undefined;
-    }
+  private cleanup(): Promise<void> {
+    const retired = this.retired;
+    if (!retired) return Promise.resolve();
+    // Shared: a question does not wait for the close past its deadline, and
+    // the next dial then finds it still under way.
+    this.cleaning ??= Promise.resolve()
+      .then(() => retired.close())
+      .then(() => { this.retired = undefined; })
+      .finally(() => { this.cleaning = undefined; });
+    return this.cleaning;
   }
   private async drop(): Promise<void> {
     if (this.client) {
@@ -239,6 +294,7 @@ export class HubSession {
   }
   private ensure(settle = false): Promise<HubSessionClient> {
     if (this.dialing) return this.dialing;
+    this.dialSpent = false;
     const attempt = this.ensureOnce(settle).finally(() => {
       if (this.dialing === attempt) this.dialing = undefined;
     });
@@ -246,30 +302,30 @@ export class HubSession {
     return attempt;
   }
   /**
-   * `ensure`, waited for no longer than `wait` has left. A handshake can take
-   * its whole timeout to fail; one that outlasts the question runs on, and the
-   * client it makes is held for the next call.
+   * `ensure`, waited for no longer than the question has: the rest of `wait`,
+   * or its own `deadline` while it has none. A handshake can take its whole
+   * timeout to fail; one that outlasts the question runs on, and the client it
+   * makes is held for the next call.
    */
-  private async ensureWithin(wait: QuestionWait): Promise<HubSessionClient> {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    try {
-      return await Promise.race([
-        this.ensure(),
-        new Promise<never>((_, reject) => {
-          timer = setTimeout(() => {
-            if (wait.whole) this.linkProven = false;
-            reject(new ThalovantTimeoutError(NOT_BACK_IN_TIME));
-          }, wait.remaining());
-        }),
-      ]);
-    } finally {
-      clearTimeout(timer);
-    }
+  private ensureWithin(deadline: number, wait: QuestionWait | undefined, signal: AbortSignal | undefined): Promise<HubSessionClient> {
+    return this.within(this.ensure(), {
+      deadline: wait ? wait.sendBy : deadline,
+      signal,
+      untilClosed: true,
+      late: () => {
+        if (wait?.whole) {
+          this.linkProven = false;
+          this.dialSpent = true;
+        }
+        return new ThalovantTimeoutError(NOT_BACK_IN_TIME);
+      },
+    });
   }
   private async ensureOnce(settle: boolean): Promise<HubSessionClient> {
     if (this.closed)
       throw new ThalovantConnectionError("Hub session is closed");
-    await this.cleanup();
+    if (this.client && !alive(this.client)) await this.drop();
+    else await this.cleanup();
     if (!this.client) {
       let fresh: HubSessionClient | undefined;
       try {
@@ -320,9 +376,10 @@ export class HubSession {
   warm(): Promise<void> {
     if (this.closed || this.clock() < this.nextRetry) return Promise.resolve();
     if (!this.warming)
-      this.warming = this.exclusive(async () => {
-        await this.ensure();
-      })
+      // Only the start of the dial takes a turn: a question behind it joins
+      // the dial, and waits no longer than the question has.
+      this.warming = this.exclusive(async () => ({ dial: this.within(this.ensure(), { untilClosed: true }) }))
+        .then(async ({ dial }) => { await dial; })
         .catch(() => {})
         .finally(() => {
           this.warming = undefined;
@@ -336,13 +393,10 @@ export class HubSession {
     });
     if (!this.held) await this.warm();
   }
-  private call<T>(
-    fn: (client: HubSessionClient) => Promise<T>,
-    obtain: () => Promise<HubSessionClient> = () => this.ensure(),
-  ): Promise<T> {
+  private call<T>(fn: (client: HubSessionClient) => Promise<T>): Promise<T> {
     return this.exclusive(async () => {
       if (this.client && !alive(this.client)) await this.drop();
-      const client = await obtain();
+      const client = await this.ensure();
       try {
         return await fn(client);
       } catch (error) {
@@ -358,39 +412,84 @@ export class HubSession {
    * down waits for the link to come back, for up to six seconds and never past
    * `timeoutMs`, and is then sent. One that may have reached the hub is never
    * sent again.
+   *
+   * A `timeoutMs` you give covers the whole call: the wait for the session's
+   * other calls and for the link, the sending and the answer. Without one, the
+   * 12 seconds start when the session's earlier calls are done. A question that
+   * runs out of time or is aborted before its first byte is never sent, and
+   * the link stays up.
    */
-  ask(
+  async ask(
     ...args: Parameters<HubSessionClient["ask"]>
-  ): ReturnType<HubSessionClient["ask"]> {
+  ): Promise<Awaited<ReturnType<HubSessionClient["ask"]>>> {
     const [text, options] = args;
-    let asked = options;
-    return this.call((c) => c.ask(text, asked), async () => {
-      const timeoutMs = options?.timeoutMs ?? 12_000;
-      const deadline = performance.now() + timeoutMs;
-      const stopped = (): boolean => this.closed || options?.signal?.aborted === true;
-      let wait: QuestionWait | undefined;
-      for (;;) {
-        let client: HubSessionClient;
-        try {
-          client = await (wait ? this.ensureWithin(wait) : this.ensure());
-        } catch (error) {
-          if (stopped() || !this.linkProven || !worthWaitingFor(error)) throw error;
-          wait ??= new QuestionWait(deadline);
-          if (!(await wait.pause(stopped))) {
-            if (wait.whole) this.linkProven = false;
-            throw error;
-          }
-          if (options?.signal?.aborted) throw abortError();
-          if (this.closed) throw error;
-          continue;
-        }
-        if (wait) {
-          if (wait.remaining() <= 0) throw new ThalovantConnectionError(NOT_BACK_IN_TIME);
-          asked = { ...options, waitForRecovery: options?.waitForRecovery ?? (options?.timeoutMs === undefined), timeoutMs: Math.max(1, deadline - performance.now()) };
-        }
-        return client;
+    const signal = options?.signal;
+    const timeoutMs = options?.timeoutMs;
+    // One that is no duration is the client's to refuse.
+    const limit = timeoutMs !== undefined && timeoutMs > 0 && Number.isFinite(timeoutMs)
+      ? performance.now() + timeoutMs : undefined;
+    return this.exclusive(async () => {
+      const began = performance.now();
+      const deadline = limit ?? began + 12_000;
+      const { client, wait } = await this.linkForQuestion(deadline, signal);
+      let asked = options;
+      const left = deadline - performance.now();
+      if (wait || (limit !== undefined && timeoutMs! - left >= NOTICEABLE_MS)) {
+        if (left <= 0) throw new ThalovantTimeoutError(NOT_BACK_IN_TIME);
+        asked = { ...options, waitForRecovery: options?.waitForRecovery ?? (timeoutMs === undefined), timeoutMs: left };
+        if (wait) handWindow(asked, wait);
       }
-    });
+      try {
+        return await client.ask(text, asked);
+      } catch (error) {
+        const answered = error instanceof ThalovantRuntimeError || error instanceof ThalovantNoReplyError;
+        // Nothing of it was written: the link is sound, and others may use it.
+        const withdrawn = isUnsent(error) && alive(client);
+        if (!answered && !withdrawn) await this.dropWithin(signal?.aborted ? 0 : limit);
+        throw error;
+      }
+    }, { deadline: limit, signal });
+  }
+  /** A client to ask on, and the recovery window that was opened to get it. */
+  private async linkForQuestion(deadline: number, signal: AbortSignal | undefined): Promise<{ client: HubSessionClient; wait?: QuestionWait }> {
+    const stopped = (): boolean => this.closed || signal?.aborted === true;
+    let wait: QuestionWait | undefined;
+    for (;;) {
+      if (this.dialing) {
+        // Somebody else's attempt, already under way.
+        if (this.dialSpent) throw new ThalovantTimeoutError(NOT_BACK_IN_TIME);
+        if (this.linkProven) wait ??= new QuestionWait(deadline);
+      }
+      let client: HubSessionClient;
+      try {
+        client = await this.ensureWithin(deadline, wait, signal);
+      } catch (error) {
+        if (stopped() || !this.linkProven || !worthWaitingFor(error)) throw error;
+        wait ??= new QuestionWait(deadline);
+        if (!(await wait.pause(stopped))) {
+          if (wait.whole) this.linkProven = false;
+          throw error;
+        }
+        if (signal?.aborted) throw abortError();
+        if (this.closed) throw error;
+        continue;
+      }
+      if (wait && wait.remaining() <= 0) throw new ThalovantConnectionError(NOT_BACK_IN_TIME);
+      return { client, wait };
+    }
+  }
+  /** `drop`, waited for until `deadline` at most: the next dial waits for the rest. */
+  private async dropWithin(deadline?: number): Promise<void> {
+    const dropping = this.drop();
+    if (deadline === undefined) return dropping;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await Promise.race([dropping, new Promise<void>(resolve => {
+        timer = setTimeout(resolve, Math.min(Math.max(0, deadline - performance.now()), MAX_TIMER_MS));
+      })]);
+    } finally {
+      clearTimeout(timer);
+    }
   }
   emit(...args: Parameters<HubSessionClient["emit"]>): Promise<void> {
     return this.call((c) => c.emit(...args));
@@ -467,7 +566,7 @@ export class HubSession {
     const supervisor = new LinkSupervisor(this.policy);
     while (!this.closed) {
       if (signal?.aborted) throw abortError();
-      let attempted = false;
+      let attempted: Promise<void> | undefined;
       let failure: unknown;
       await this.exclusive(async () => {
         if (this.client && !alive(this.client)) {
@@ -476,14 +575,11 @@ export class HubSession {
           supervisor.after("dropped", this.clock());
         }
         if (this.client || this.closed || this.clock() < this.nextRetry) return;
-        attempted = true;
-        try {
-          await this.ensure(true);
-        } catch (error) {
-          failure = error;
-        }
+        attempted = this.within(this.ensure(true), { untilClosed: true })
+          .then(() => undefined, (error: unknown) => { failure = error; });
       });
       if (attempted) {
+        await attempted;
         // The session's own ladder (nextRetry) moves in step with the
         // supervisor's: both start at retrySeconds, double on each failed
         // attempt and reset when the link comes up.

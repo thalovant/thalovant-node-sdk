@@ -1,5 +1,19 @@
 # Audit
 
+## 2026-12-25 - Fixed in 0.13.15: a question's time was counted in pieces, and a question already given up on could be sent
+
+Evidence: [`test/question-deadline.test.ts`](test/question-deadline.test.ts) on 0.13.14 (commit 9293a7a): all 10 tests fail.
+
+- `HubSession.ask()` ([`src/session.ts`](src/session.ts)) bounded neither the wait in the session's queue nor the first dial, could not be aborted there, and closed the client for every error that was no answer. Now `within()` bounds each step, and an error the client marks as unsent keeps a live client.
+- `ThalovantClient.ask()` ([`src/client.ts`](src/client.ts)) gave the transport nothing to withdraw a queued question with, and opened a second recovery window after the session's. `QuestionSend` ([`src/question.ts`](src/question.ts)) is asked just before the first byte (`sendHiveMessage`, [`src/transport-core.ts`](src/transport-core.ts)), and the session hands its `QuestionWait` over.
+- `linkProven` was one flag. `linkProof` numbers the connections, so an older wait cannot erase a newer one.
+- The entry of 2026-12-17 in `MAINTENANCE_REPORT.md` recorded Python reference `3518b4993cd9` without its session change. It is ported now: a dial that hangs holds neither a later question past its window nor `close()`, an unattended one (`warm()`, `run()`) included.
+
+Still open:
+
+- **A `transport` of your own** cannot say that a question is still queued inside it, so once it has the question the SDK assumes the hub may have it.
+- **Two redaction details are the same in the Python SDK** and are to change there first (`userinfoSpan` and `redactUrlUserinfo`, [`src/redact.ts`](src/redact.ts)). `mqtt:/alice@example.com` is shown as `mqtt:/example.com`, although one slash starts a path there and no credentials. And characters such as a tab directly after the `@` of a URL are cut with the credentials when the scheme contains a tab.
+
 ## 2026-12-24 - Fixed in 0.13.14: a send reported success on a link the hub refused; open: questions and `connect()` on such a link
 
 Found by reading `main` at 5dd9d00 against thalovant-python-sdk #134, then shown by tests. `ThalovantClient.emit()` resolved as soon as `emitBus()` had written its frame, and `HiveMindWSSTransport` counts a link as up once this client has written the last XX handshake message (`handshakeDoneHere`, `completeHandshake()` in [`src/transport-core.ts`](src/transport-core.ts)). A hub that pinned another key for the client answers that message by closing. A send made in between resolved, and the close was read by nobody.

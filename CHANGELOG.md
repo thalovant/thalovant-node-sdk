@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.13.15 — Unreleased
+
+**One question, one deadline.** From the automated review comments still open on merged pull requests.
+
+What may change for you:
+
+- `HubSession.ask()` with a `timeoutMs` now ends on time. Before, the wait for the session's other calls and the first dial were not counted, so the call could take much longer. You may see `ThalovantTimeoutError` where the call used to end late. Without a `timeoutMs` the 12 seconds still start when the session's earlier calls are done, but a dial that takes longer than that now ends the call.
+- `HubSession.close()` no longer waits for a dial that hangs. A link that still comes up is closed as soon as it does, so your `connect` function can finish after `close()` has resolved.
+- `signal` now ends the wait for the session and for the dial at once.
+
+What was wrong, and is fixed:
+
+- **A question that ran out of time in line could still be sent, and took the link down.** `ask()` rejected at its deadline while the question stayed queued behind another message, and it was written later. The session also closed the healthy connection. Now such a question is never written, and the link stays up for the others.
+- **Two recovery windows in a row.** A question may wait 6 seconds for a dropped link. The session and then its client each counted their own. It is one window now.
+- **A question could be sent after that window** when another message held the link. The time is checked again just before the first byte.
+- **A wait that ended forgot a newer connection.** If the link had come back inside the window and dropped again, the next question failed at once instead of waiting.
+- **A redial that hangs** is given up after one window, as in the Python SDK (thalovant-python-sdk #131): the next question does not spend another window on the same dial.
+
+Tests: `test/question-deadline.test.ts`.
+
 ## 0.13.14 — Unreleased
 
 - **A send no longer reports success on a link the hub refused.** `emit()`, `reply()`, `sendUtterance()`, `sendAction()`, `sendCode()`, `propagate()`, `escalate()` and `broadcast()` on `ThalovantClient` (and so the same calls on `ThalovantConversation` and `HubSession`) resolved as soon as their frame was written. After an XX handshake that is too early: this client's key travels in the last handshake message, a hub that accepts it says nothing, and a hub that pinned another key closes the link. The frame was written, the call resolved, and the close arrived after nobody was looking. Seen with the Python SDK on a real hub: an identity file copied without its key folder, `sent` printed, nothing on the hub's bus. Ports thalovant-python-sdk #134 (its `docs/sent-means-accepted-porting.md`).
