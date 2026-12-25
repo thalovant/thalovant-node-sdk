@@ -44,6 +44,7 @@ jobs:
     needs: sdk-parity
     name: Build and publish
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     environment:
       name: npm
       url: https://www.npmjs.com/package/@thalovant/sdk
