@@ -3,16 +3,38 @@
 | Fact | Value |
 | :--- | :--- |
 | Package | `@thalovant/sdk` (npm) |
-| Version | 0.13.8 (`package.json`, `src/version.ts` `SDK_VERSION`) |
+| Version | `package.json` and `src/version.ts` `SDK_VERSION` (0.13.13 when this was written; `auto-release.yml` bumps the patch on each merge that changes the package) |
 | Licence | MIT |
 | Runtime | Node.js 20 or newer; browsers through the package's `browser` map (`platform/node.js`, `loopback.js` and `transport-mqtt.js` swapped for their browser twins) |
 | Entry point | `dist/src/index.js` (ESM), types `dist/src/index.d.ts` |
 | Source of the entry point | `src/index.ts` |
 | Tests | `npm test` (builds with `tsc`, then `node --test dist/test/*.test.js`) |
 | Package check | `npm pack --dry-run` |
-| Parity contract | `contracts/sdk-parity.json`, checked by the `SDK parity` workflow; newest acknowledged reference digest `2638e2de626f` (Python main at c19c0fc, which adds the `repr()` fix, #127; `1c4d9d53a07d`, Python main at 4c1bf61, stays listed); older digests stay listed |
+| Parity contract | `contracts/sdk-parity.json`, checked by the `SDK parity` workflow; newest acknowledged reference digests `3d1da709c8ed` (Python main) and `afabee10879a` (thalovant-python-sdk #134, a send means the hub holds the session); older digests stay listed |
 | Conformance record | `contracts/conformance-results.json`, written by `npm run record-conformance` |
 | Release | merge to `main`; `.github/workflows/auto-release.yml` publishes the version in `package.json` when no tag has it |
+
+## A send that waits for no answer (0.13.14)
+
+`emit`, `reply`, `sendUtterance`, `sendAction`, `sendCode`, `propagate`, `escalate`, `broadcast` on `ThalovantClient`; the same calls on `ThalovantConversation` and `HubSession` go through them.
+
+| Fact | Value |
+| :--- | :--- |
+| Resolving means | the frame is written and the hub holds the session |
+| Resolving does not mean | the hub acted on it; a later drop, denial or refusal is not seen. A call cut short by the caller's own `close()` resolves without the hub's confirmation |
+| Hub refused this client's key | `ThalovantClientKeyRejectedError` (`keyFolder`, `otherKeyFolder`) |
+| Hub refused the credentials otherwise | `ThalovantHubRefusedError` |
+| Link closed otherwise before the hub confirmed | `ThalovantConnectionError` |
+| Session known to be held | KK handshake; a frame from the hub under the session's keys; link still open 750 ms after the handshake (`REFUSAL_SETTLE_MS`); HTTPS polling (each request answered) |
+| Added wait | 750 ms from the handshake on a WebSocket link just opened with XX and still silent; until a close in progress is handed over (10.75 s at the very most, then a connection error) when the hub refuses with no status; 0 otherwise |
+| Written twice | never |
+| Cannot tell | MQTT, a custom `transport` |
+| `healthcheck()` | snapshot, no wait; `confirmed` is `true` only once the hub holds the session, `undefined` for a custom transport |
+| `checkHealth(timeoutMs?, signal?)` | connects, waits for the hub's side; rejects with the refusal; any other drop is a snapshot that is not up; verdict not had: `confirmed: false` and `lastError` |
+| Not changed | `connect()`, `connectWithInfo()`, `ask()`, `query()`, `waitForEvent()`, `intents()`, `HubSession.run()` |
+| Code | `ThalovantClient.publish`, `.checkHealth` (`src/client.ts`); `SessionVerdict`, `HiveMindHttpTransport.sessionVerdict`, `HiveMindWSSTransport.beginSettling` and `.windowClosing` (`src/transport-core.ts`) |
+| Tests | `test/sent-means-accepted.test.ts` |
+| Reference | thalovant-python-sdk #134, `docs/sent-means-accepted-porting.md` |
 
 ## An ask that ends with nothing said (0.13.4)
 

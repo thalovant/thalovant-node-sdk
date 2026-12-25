@@ -34,6 +34,22 @@ export interface V3HubPeer {
 type Send = (data: string | Uint8Array, binary: boolean) => void;
 
 /**
+ * The pre-shared key is argon2id at 64 MiB and fixed for a password and a
+ * node id, so a suite that opens many links derives it once.
+ */
+const PSKS = new Map<string, Uint8Array>();
+
+function pskFor(password: string, nodeId: string): Uint8Array {
+  const key = JSON.stringify([password, nodeId]);
+  let psk = PSKS.get(key);
+  if (!psk) {
+    psk = derivePsk(password, nodeId);
+    PSKS.set(key, psk);
+  }
+  return psk;
+}
+
+/**
  * Drive the hub side of one connection.
  *
  * `send` puts a frame on the wire; feed every client frame to the returned
@@ -108,7 +124,7 @@ export function createV3HubPeer(
         handshake = new NoiseHandshake(
           pattern,
           suite,
-          derivePsk(password, nodeId),
+          pskFor(password, nodeId),
           buildPrologue(helloPayload, handshakePayload, noiseProtocolName(pattern, suite)),
           staticPrivateKey,
           options.pinnedClientKey,

@@ -136,6 +136,9 @@ export class HiveMindMqttTransport extends HiveMindHttpTransport {
       connected: this.connected,
       handshakeComplete: this.handshakeComplete,
       transportAlive: this.connected && Boolean(this.client?.connected),
+      // A broker relays no close from the hub: this says the handshake
+      // completed, and cannot say that the hub kept the session.
+      confirmed: this.sessionConfirmed(),
       lastError: this.lastError?.message,
       connection: this.connectionInfo(),
     };

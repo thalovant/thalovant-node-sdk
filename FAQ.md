@@ -1,5 +1,17 @@
 # FAQ
 
+**`emit()` resolved. Did the hub act on the message?**
+Not necessarily. `emit()`, `reply()`, `sendUtterance()`, `sendAction()`, `sendCode()`, `propagate()`, `escalate()` and `broadcast()` resolving means the message was written to the link and the hub holds the session: it accepted this client's key and password. It does not mean a skill handled the message, or that the hub let this connection publish that type; a hub drops or denies those without closing. A refusal that arrives more than 750 ms after the handshake is not seen either. Over MQTT, and with a `transport` of your own, there is no close to read, so resolving means only "written". One exception: if you call `close()` while the call is still waiting, it resolves at once without the hub's confirmation. Use `ask()` when the answer matters. Code: `ThalovantClient.publish` (`src/client.ts`), `SessionVerdict` and `HiveMindWSSTransport.beginSettling` (`src/transport-core.ts`). Tests: `test/sent-means-accepted.test.ts`.
+
+**Why does `emit()` or `sendUtterance()` reject with "The hub refused this client's Noise key"?**
+The hub pins the first Noise key a connection shows it and refuses any other. The key lives in a folder beside the identity file (`noiseStateDir` names another one), so an identity file copied without that folder gets a new key, and the hub closes the link as soon as it sees it. Until 0.13.14 these calls resolved as if the message had gone out. Now they reject with `ThalovantClientKeyRejectedError`, whose `keyFolder` and `otherKeyFolder` say where to look. Copy the key folder along with the identity file, point `noiseStateDir` at the folder that holds the key the hub trusts, or pair again.
+
+**Why is the first `emit()` on a new connection slower than the next ones?**
+Only with a key the hub has not seen, on a WebSocket (an XX handshake: first contact, or after the key or the pin was lost). There the hub answers a key it accepts with silence and one it refuses by closing, so the first send resolves once 750 ms have passed since the handshake, or as soon as the hub sends anything. The message is written before the wait. Later connections use KK, whose answer is the hub's verdict, and add nothing; neither does HTTPS polling, where the hub answers every request.
+
+**`healthcheck()` says `connected: true`. Is the link healthy?**
+Only if `confirmed` is also `true`. `healthcheck()` is a snapshot and cannot wait: right after an XX handshake `connected` and `handshakeComplete` are true while the hub may still close the link. `await client.checkHealth()` waits for the hub's side (at most the same 750 ms on a silent first-contact link) and rejects with `ThalovantClientKeyRejectedError` or `ThalovantHubRefusedError` when the hub refused; any other drop comes back as a snapshot that is not up. A transport of your own reports `confirmed` as `undefined`: the SDK cannot tell. Code: `ThalovantClient.checkHealth` (`src/client.ts`).
+
 **What happens to a question when the connection drops?**
 If the link was up and drops, `ThalovantClient.ask()` (`src/client.ts`, `src/question.ts`) waits up to 6 seconds (less if the caller's timeout is shorter) for it to come back and sends the question then. If the link goes after any part of the question was written, the call fails and the question is not sent again: it may already have run. Ask again only if running it twice is harmless.
 
