@@ -445,6 +445,8 @@ class DrivenTransport extends EventTarget implements HiveMindRuntimeTransport {
   onWrite?: (type: string) => Promise<void> | void;
   /** How long disconnect() takes. */
   cleanupMs = 0;
+  /** A transport that says nothing about the session when it is taken down. */
+  silentDisconnect = false;
 
   async connect(): Promise<void> {
     this.up = true;
@@ -453,7 +455,7 @@ class DrivenTransport extends EventTarget implements HiveMindRuntimeTransport {
 
   async disconnect(): Promise<void> {
     this.up = false;
-    this.verdict?.end();
+    if (!this.silentDisconnect) this.verdict?.end();
     if (this.cleanupMs) await delay(this.cleanupMs);
   }
 
@@ -579,6 +581,17 @@ test("the write fails and the caller's signal aborts while the close is awaited:
   const error = await outcome(client.emit("test.event", {}, {}, { signal: aborting.signal }));
   assert.ok(error instanceof NotSentError, String(error));
   assert.ok(performance.now() - started < 300, "woken by the signal, not by the wait's limit");
+});
+
+test("the caller closes the client during the write, on a transport that then says nothing: the send returns at once", async (t) => {
+  const { transport, client } = driven(t);
+  transport.silentDisconnect = true;
+  transport.onWrite = () => {
+    void client.close(); // before the send has begun to wait: this close wakes nobody
+  };
+  const started = performance.now();
+  assert.equal(await outcome(client.emit("test.event")), "returned");
+  assert.ok(performance.now() - started < 300, "not held until the wait's limit");
 });
 
 test("two refused sessions in a row: a send that wrote on the first gets the first one's refusal", async (t) => {

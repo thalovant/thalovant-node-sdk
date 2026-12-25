@@ -10,9 +10,9 @@ What a user sees: the first send on a first-contact WebSocket link takes up to 7
 
 Verification, on a laptop with Node 22, in-process fake hubs only:
 
-- `test/sent-means-accepted.test.ts`: 62 tests, 62 pass.
-- The same file against unfixed `main` (5dd9d00): 59 of 62 fail. 27 are the defect itself (the send returned where the client-key-rejected error is expected); `intents()` on a refused link timed out; the rest need `confirmed`, `checkHealth()` or the session verdict, which `main` does not have.
-- Review round on the PR: the hooks that take the internal verdict type are now `@internal` too (the published typings named a type that is stripped from them), a signal that aborted during the write ends the wait, a refusal already read wins over the signal in `checkHealth()`, and the notes say what `intents()`, MQTT `confirmed` and `close()` really do. Four of the five tests added for it fail without those fixes; the fifth is the `intents()` case above.
+- `test/sent-means-accepted.test.ts`: 63 tests, 63 pass.
+- The same file against unfixed `main` (5dd9d00): 60 of 63 fail. 27 are the defect itself (the send returned where the client-key-rejected error is expected); `intents()` on a refused link timed out; the rest need `confirmed`, `checkHealth()` or the session verdict, which `main` does not have.
+- Review round on the PR: the hooks that take the internal verdict type are now `@internal` too (the published typings named a type that is stripped from them), a signal that aborted during the write ends the wait, a refusal already read wins over the signal in `checkHealth()`, a `close()` made during the write ends the send at once, and the notes say what `intents()`, MQTT `confirmed` and `close()` really do. Five of the six tests added for it fail without those fixes; the sixth is the `intents()` case above.
 - The 25 existing test files that touch the client, the transports or the session: 643 tests, 642 pass, 1 skipped, 0 fail.
 - `contracts/sdk-parity.json` records Python reference `afabee10879a` (thalovant-python-sdk #134) next to `3d1da709c8ed`, binds the new test file to `runtime`, and carries the new hashes of the changed files.
 - Not done: the full suite on Node 20 and 24 (left to CI), a production hub, a device, a real browser socket.

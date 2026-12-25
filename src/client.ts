@@ -391,6 +391,9 @@ export class ThalovantClient {
       throw error;
     }
     if (!verdict || verdict.accepted) return;
+    // The caller closed the client during the write: nobody was waiting yet
+    // for that close to wake, so it is seen here.
+    if (this.closes !== closes && !verdict.settled) return;
     await this.verdictSettled(verdict, signal);
     if (verdict.accepted) return;
     // The hub's verdict stands, whoever is closing the client meanwhile.
