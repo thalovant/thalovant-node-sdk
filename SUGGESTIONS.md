@@ -6,6 +6,18 @@
 - **Proposal:** an `intercom-vectors.json` in the Python reference (validation and error-kind cases), claimed by the capability.
 - **Impact:** low effort; one more file for every consumer.
 
+## Ping the hub, as the Python SDK does
+
+- **Problem:** the WebSocket link sends no ping (`NodePlatformWebSocket`, `src/platform/node.ts`). A hub that vanishes without a close is found out when the next question goes unanswered; until then `HubSession.connected` says true and events are lost. `HubSession.run()` covers a sleep and a new network of this computer, not a router that restarts or a hub that loses its power.
+- **Proposal:** ping every 20 seconds and drop the link when nothing came back, as `WSS_HEARTBEAT_SECONDS` does in the Python SDK. A page cannot send one, so there it needs a message the hub answers.
+- **Impact:** medium; a dead link is found within about half a minute whatever killed it.
+
+## Follow the network in a browser that never goes offline
+
+- **Problem:** a page sees a new network only through the `online` event (`onOnline`, `src/platform/browser.ts`). A laptop that goes straight from a cable to wifi may never be offline, and its dead link then stays until a question goes unanswered.
+- **Proposal:** also listen to `navigator.connection`'s `change` event where a browser has it. It fires for more than a new network, so measure first how often it would replace a sound link.
+- **Impact:** small; browsers only.
+
 ## 1. Shared vectors for `fields`
 
 - **Problem:** every SDK reads the problem's `fields`, but no shared vector says what each must produce (AUDIT.md #1).

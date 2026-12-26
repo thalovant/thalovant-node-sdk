@@ -125,7 +125,12 @@ export class HiveMindMqttTransport extends HiveMindHttpTransport {
     this.clearNoiseState();
     const epoch = this.connectionEpoch;
     if (client) {
-      await mqttPublish(client, this.topics.status, "offline", { qos: 1, retain: true }, this.sendTimeoutMs).catch(() => undefined);
+      // On this connection or not at all: mqtt.js would connect again to send
+      // it, and it could then replace the "online" of a newer link. Without it
+      // the broker publishes the will.
+      client.options.reconnectPeriod = 0;
+      client.once("close", () => client.end(true));
+      if (client.connected) await mqttPublish(client, this.topics.status, "offline", { qos: 1, retain: true }, this.sendTimeoutMs).catch(() => undefined);
       client.end(true);
     }
     if (epoch === this.connectionEpoch) this.markClosed();

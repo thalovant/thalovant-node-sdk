@@ -20,10 +20,10 @@
     },
     "binary": {
       "implementation": {
-        "src/client.ts": "e897322033a0125088a0f7f3263d8f530f2627d26e2c0075eed86fe933eb82c4",
+        "src/client.ts": "67e36e42d5dc8bbdd80ddc28af7c9bc163f85b73efd9641552943196def73850",
         "src/events.ts": "461177330c93685b07937ab2d5577ad4a29c4214690659ae877b8e2a49cbd752",
-        "src/platform/browser.ts": "4115c2444ae5f0da18662c92fa4996f810c5c9652ab2b5951a9f72ada1f582c4",
-        "src/platform/node.ts": "622e1d3f059b86474da92a4163c7e5a7ccdeac98534680d19090468f525d78ac",
+        "src/platform/browser.ts": "2baa5d323afc792e1e32a9172f21777888170b0b2ae916320d4098d82f28f430",
+        "src/platform/node.ts": "6ae7cbe8ac8e77c88c021e781c9ad56277f587373b9bbff904f2d17fea013ecf",
         "src/transport-core.ts": "c3e8a491545965f9e5b92e18f9e9882003328074415d04b751ea15d397f0b245",
         "src/wire.ts": "c18644a51168e22c2cec2869dcc3f5fdd4d283cab878c8504a04129fb93f95c8"
       },
@@ -54,7 +54,7 @@
         "test/browser-login-vectors.json": "b0c73f808c4f26328c27dd4d04eebfbbc3e7c0c81b8d63a666f63737d0259e73",
         "test/browser-login-vectors.test.ts": "5b60e7a19a6f86b918997cf6262c7942d657e7d68c37fe3762b00ef74a657a1c",
         "test/browser-login.test.ts": "9268cf06a596255cd7dd4f42db1fca262b45402f3b469c3fdbd202161f31a00f",
-        "test/browser-smoke.test.ts": "7aed6a895c34f3584050e86e7d184db2a44aee494d2e9aa25f694b0ec5282b25",
+        "test/browser-smoke.test.ts": "bf4746b90504525752dcd7c547f19e34bd30ac9809ff8d318623bec1b8c0f1d8",
         "test/conformance-record.ts": "1880a684709e37c0a17124c5f821a880e407d5a2c5d7b92e160b46c8b382b346",
         "test/parity-0-14-2.test.ts": "b3ad50fa742a9ab4d30b6af80e756f25cd5827670995a8f4a840f52ceb5345d1"
       },
@@ -142,7 +142,7 @@
     },
     "conversation": {
       "implementation": {
-        "src/client.ts": "e897322033a0125088a0f7f3263d8f530f2627d26e2c0075eed86fe933eb82c4",
+        "src/client.ts": "67e36e42d5dc8bbdd80ddc28af7c9bc163f85b73efd9641552943196def73850",
         "src/events.ts": "461177330c93685b07937ab2d5577ad4a29c4214690659ae877b8e2a49cbd752"
       },
       "reason": "carryConversation() and the client's per-session memory, run against the shared conversation vectors.",
@@ -174,27 +174,32 @@
     },
     "home-link": {
       "implementation": {
-        "src/client.ts": "e897322033a0125088a0f7f3263d8f530f2627d26e2c0075eed86fe933eb82c4",
+        "src/client.ts": "67e36e42d5dc8bbdd80ddc28af7c9bc163f85b73efd9641552943196def73850",
         "src/errors.ts": "aef82b076e343205de6f3c5f6d713c21c3d7eaeda19d777f4c53233d421c367a",
         "src/events.ts": "461177330c93685b07937ab2d5577ad4a29c4214690659ae877b8e2a49cbd752",
         "src/home.ts": "8a83815a8ae578658908ff8c18edddc973bf20bd1428db3569a7ebbb32e0d308",
-        "src/link-keeping.ts": "466a3be7135437eeac402b7966da488fed753c01fd6da8ec969384ba605ac100",
+        "src/link-keeping.ts": "cae1f3be83cbd57f6e29276aca67b3e1065bd08698a9c207ecd3ac875a870acf",
+        "src/moves.ts": "ade6a7bb0e964918210b7135a4464e8b8e53c1e8d8f4a4fc89d08d04c633a543",
         "src/noise-store.ts": "03fefa0f4a6bd96d2b8d6267e1484a0705ba4f4f5cdf4eecae08355e64f9a447",
         "src/noise.ts": "859754e8db0a40f932d146eca48ec7e5f52f8444847f5b8396291473fda9fc26",
+        "src/platform/browser.ts": "2baa5d323afc792e1e32a9172f21777888170b0b2ae916320d4098d82f28f430",
+        "src/platform/node.ts": "6ae7cbe8ac8e77c88c021e781c9ad56277f587373b9bbff904f2d17fea013ecf",
         "src/rich.ts": "79fbed3f733dfef47825ca5f376934de67ad7249a821bcd001db269303f37b8e",
-        "src/session.ts": "da8882b465c1ab617f71f8e2168dabffe7a52509b99b08b572da70007bc49223",
+        "src/session.ts": "c9d6076d7cc6ba4c0e33b1e598fc60e6a820057e98c98834f57e02ea28a2338b",
         "src/transport-core.ts": "c3e8a491545965f9e5b92e18f9e9882003328074415d04b751ea15d397f0b245",
-        "src/transport-mqtt.ts": "b41d327ebc133cf1eb5ae95dcb77590e01719cfe35d2ce92fc74d972adcfe276"
+        "src/transport-mqtt.ts": "0cd79fc041595fb6d57aa8e28675933b6dea5866e526cb5fb909e941e664b698"
       },
-      "reason": "src/home.ts answers each thalovant.home.request at most once, never after the hub's 10 s counted from its arrival: the handler gets its 9 s or what is left of the bound (Promise.race against a timer, so a handler that ignores its AbortSignal cannot hold the answer back), and the reply's sending gets what the handler left, withdrawn at the bound through a SendOptions signal that ThalovantClient.reply()/emit() and the transports' send chain honour before encrypting. The reply is built by replyContext() in src/events.ts from the context exactly as the hub sent it (a destination with no source gives no destination). Speech is made by stripSsml() in src/rich.ts (real tags, comments and processing instructions only, scanned in one pass), decodeReferences() (numeric references, the XML five and nbsp only) and a White_Space collapse. Keeping the link: closeRefuses() and LinkSupervisor in src/link-keeping.ts are the pure close rule and supervisor; src/transport-core.ts reads a 1000/1005/1008 close as a refusal during any step of the handshake or within 750 ms after it, unless a frame from the hub decrypted first (heardFromHub; a close is judged after the frames that came before it are read), reads a refusal as an XX handshake ends -- a close, or an HTTPS request answered 401/403 while the last handshake frames go out or right after -- as ThalovantClientKeyRejectedError (a ThalovantHubRefusedError naming the key folder and the other likely one), follows a refused KK attempt with one XX attempt at once in the same connect (WSS, HTTP and MQTT), classifies a Noise message that does not authenticate as ThalovantHubRefusedError and a pin mismatch (checked before message 3, and in pinHubKey) as ThalovantHubKeyChangedError; HubSession.run() in src/session.ts follows the supervisor and stops at once on a changed key or a rejected client key. A reply withdrawn while it waits behind another frame is never sent and leaves the link as it was (the queued cases, over a real link). Run against the shared home-link vectors (directly and end to end over a real WSS + Noise link) and the link-keeping vectors: the pure rule, a loopback hub that records the patterns it sees and pins the client's key as hivemind-core does (connects made as a kept link makes them, the settle window included), and the supervisor.",
+      "reason": "src/home.ts answers each thalovant.home.request at most once, never after the hub's 10 s counted from its arrival: the handler gets its 9 s or what is left of the bound (Promise.race against a timer, so a handler that ignores its AbortSignal cannot hold the answer back), and the reply's sending gets what the handler left, withdrawn at the bound through a SendOptions signal that ThalovantClient.reply()/emit() and the transports' send chain honour before encrypting. The reply is built by replyContext() in src/events.ts from the context exactly as the hub sent it (a destination with no source gives no destination). Speech is made by stripSsml() in src/rich.ts (real tags, comments and processing instructions only, scanned in one pass), decodeReferences() (numeric references, the XML five and nbsp only) and a White_Space collapse. Keeping the link: closeRefuses() and LinkSupervisor in src/link-keeping.ts are the pure close rule and supervisor; src/transport-core.ts reads a 1000/1005/1008 close as a refusal during any step of the handshake or within 750 ms after it, unless a frame from the hub decrypted first (heardFromHub; a close is judged after the frames that came before it are read), reads a refusal as an XX handshake ends -- a close, or an HTTPS request answered 401/403 while the last handshake frames go out or right after -- as ThalovantClientKeyRejectedError (a ThalovantHubRefusedError naming the key folder and the other likely one), follows a refused KK attempt with one XX attempt at once in the same connect (WSS, HTTP and MQTT), classifies a Noise message that does not authenticate as ThalovantHubRefusedError and a pin mismatch (checked before message 3, and in pinHubKey) as ThalovantHubKeyChangedError; HubSession.run() in src/session.ts follows the supervisor and stops at once on a changed key or a rejected client key. A reply withdrawn while it waits behind another frame is never sent and leaves the link as it was (the queued cases, over a real link). Run against the shared home-link vectors (directly and end to end over a real WSS + Noise link) and the link-keeping vectors: the pure rule, a loopback hub that records the patterns it sees and pins the client's key as hivemind-core does (connects made as a kept link makes them, the settle window included), and the supervisor. HubSession.run() follows the computer (src/moves.ts, test/moves.test.ts): a held link is replaced at once, once the calls under way are done, when a 2 s look took over 20 s by the wall clock (over 80 s in a hidden page, whose timers a browser holds back) or this computer goes out from another address (in a browser, the online event), and with no link it dials at once on a fresh ladder, the refusal clock going on; the close of the old link holds the new dial for 250 ms at most and stays the session's; reply() goes out beside a question, as it did, leaves the link to it when it fails, and rejects when the session closes its link before the hub is known to have it.",
       "status": "required",
       "tests": {
+        "test/browser-smoke.test.ts": "bf4746b90504525752dcd7c547f19e34bd30ac9809ff8d318623bec1b8c0f1d8",
         "test/conformance-record.ts": "1880a684709e37c0a17124c5f821a880e407d5a2c5d7b92e160b46c8b382b346",
         "test/home-link-vectors.json": "bfaadf8f9c588ae79c02263743c8d3be0d80f8fad2db8ebce81158d0c336c547",
         "test/home-link-vectors.test.ts": "ff7820522d0898bee8ded5a7a67f69a045b4fc9a9fca19118175308e57b1b378",
         "test/home-link.test.ts": "a976739d16bffac8611f2bfbefc243ddb0da68662e94cdc4f8e8a956ab0eebae",
         "test/link-keeping-vectors.json": "eea7f573e802cf447b6776868d513ad1fb086c1ec7300629ab5f9ec09c9c3257",
         "test/link-keeping-vectors.test.ts": "2d53e5a17c886c786a45a6a611f47734bd67b7d7c4bee56f1e8f592ab575c0fd",
+        "test/moves.test.ts": "1efe62a5b74a281122900ac3e7f7c611e0d8071975176da6af65b8bf478bf471",
         "test/v3-hub.ts": "c380c6dbbdb710efec6f929cafee7752d4b6dcd176e022722493a7b3c4588b46"
       },
       "vectors": {
@@ -206,7 +211,7 @@
       "implementation": {
         "src/identity.ts": "2559d7a6c69025079c3706eb0afd2b5a89406f780ee43d79a8bd7ae58db285a1",
         "src/noise-store.ts": "03fefa0f4a6bd96d2b8d6267e1484a0705ba4f4f5cdf4eecae08355e64f9a447",
-        "src/platform/node.ts": "622e1d3f059b86474da92a4163c7e5a7ccdeac98534680d19090468f525d78ac",
+        "src/platform/node.ts": "6ae7cbe8ac8e77c88c021e781c9ad56277f587373b9bbff904f2d17fea013ecf",
         "src/protocols.ts": "5d8b7d059869a31a1c496bde196b3c3041098e5d15f8228f424e7150ccae81f5",
         "src/slashes.ts": "887aebfc62b545e0343037416127d96496248b28fe1209f582c86bbb30e11f9d",
         "src/transport-core.ts": "c3e8a491545965f9e5b92e18f9e9882003328074415d04b751ea15d397f0b245"
@@ -237,8 +242,8 @@
     "inventory": {
       "implementation": {
         "src/inventory.ts": "fafa87e316d0351736b05d833a1b54379ee114d3cea748b031acb5e8c03adab2",
-        "src/platform/browser.ts": "4115c2444ae5f0da18662c92fa4996f810c5c9652ab2b5951a9f72ada1f582c4",
-        "src/platform/node.ts": "622e1d3f059b86474da92a4163c7e5a7ccdeac98534680d19090468f525d78ac"
+        "src/platform/browser.ts": "2baa5d323afc792e1e32a9172f21777888170b0b2ae916320d4098d82f28f430",
+        "src/platform/node.ts": "6ae7cbe8ac8e77c88c021e781c9ad56277f587373b9bbff904f2d17fea013ecf"
       },
       "reason": "Applicable public behavior is implemented and exercised by the named regression suites and shared fixtures.",
       "status": "required",
@@ -254,14 +259,14 @@
       "implementation": {
         "src/errors.ts": "aef82b076e343205de6f3c5f6d713c21c3d7eaeda19d777f4c53233d421c367a",
         "src/noise-store.ts": "03fefa0f4a6bd96d2b8d6267e1484a0705ba4f4f5cdf4eecae08355e64f9a447",
-        "src/session.ts": "da8882b465c1ab617f71f8e2168dabffe7a52509b99b08b572da70007bc49223",
+        "src/session.ts": "c9d6076d7cc6ba4c0e33b1e598fc60e6a820057e98c98834f57e02ea28a2338b",
         "src/transport-core.ts": "c3e8a491545965f9e5b92e18f9e9882003328074415d04b751ea15d397f0b245",
-        "src/transport-mqtt.ts": "b41d327ebc133cf1eb5ae95dcb77590e01719cfe35d2ce92fc74d972adcfe276"
+        "src/transport-mqtt.ts": "0cd79fc041595fb6d57aa8e28675933b6dea5866e526cb5fb909e941e664b698"
       },
       "reason": "withXxFallback() in src/transport-core.ts wraps every carrier's connect (HiveMindHttpTransport, HiveMindWSSTransport, and HiveMindMqttTransport in src/transport-mqtt.ts): a refused KK attempt -- an answer that does not authenticate, or over HTTPS polling a request answered 401/403 during the exchange -- drops the stale PSK and is followed at once by one XX attempt in the same connect, and the XX attempt's outcome is the connect's. Over HTTPS a 401/403 while the final XX frames go out, or on a poll right after before the hub sent anything, is ThalovantClientKeyRejectedError. MQTT has only the first: a broker relays no refusal. The browser build has no MQTT transport (every entry point throws), so there is nothing there to follow. Run against the shared link-carrier vectors through the SDK's real HTTP and MQTT transports, with test/carrier-hub.ts -- a hivemind-core responder behind a hivemind-http-protocol fetch double and an in-memory broker -- and each connect made as a kept link makes it.",
       "status": "required",
       "tests": {
-        "test/carrier-hub.ts": "707938941a752604ae158768093279842bfe611910a44573d5e15a40267c34ac",
+        "test/carrier-hub.ts": "1be1b8cc6020b43eeddd5ea2337f599314c0ffcf144672708f2bc05316e4c5d9",
         "test/conformance-record.ts": "1880a684709e37c0a17124c5f821a880e407d5a2c5d7b92e160b46c8b382b346",
         "test/link-carrier-vectors.json": "dae55b50c45c69b47a1c08eec472dd2e8eb2844251d1dc2951e7c5440f87e260",
         "test/link-carrier-vectors.test.ts": "5ad0976e5f358be5fe6d65c99d7c8afb59d8888795d4cf31347a3bbdf51c2235",
@@ -291,7 +296,7 @@
     },
     "mesh": {
       "implementation": {
-        "src/client.ts": "e897322033a0125088a0f7f3263d8f530f2627d26e2c0075eed86fe933eb82c4",
+        "src/client.ts": "67e36e42d5dc8bbdd80ddc28af7c9bc163f85b73efd9641552943196def73850",
         "src/events.ts": "461177330c93685b07937ab2d5577ad4a29c4214690659ae877b8e2a49cbd752",
         "src/transport-core.ts": "c3e8a491545965f9e5b92e18f9e9882003328074415d04b751ea15d397f0b245"
       },
@@ -307,10 +312,10 @@
     },
     "refusal": {
       "implementation": {
-        "src/client.ts": "e897322033a0125088a0f7f3263d8f530f2627d26e2c0075eed86fe933eb82c4",
+        "src/client.ts": "67e36e42d5dc8bbdd80ddc28af7c9bc163f85b73efd9641552943196def73850",
         "src/errors.ts": "aef82b076e343205de6f3c5f6d713c21c3d7eaeda19d777f4c53233d421c367a",
         "src/refusal.ts": "b691a17793e8e837e59fb7301f0dad20797e297e9104e59b80be4b5b08aca235",
-        "src/session.ts": "da8882b465c1ab617f71f8e2168dabffe7a52509b99b08b572da70007bc49223"
+        "src/session.ts": "c9d6076d7cc6ba4c0e33b1e598fc60e6a820057e98c98834f57e02ea28a2338b"
       },
       "reason": "refusalBelongsToAsk() and failureError() in src/refusal.ts, used by ask() in client.ts, which counts asks, queries and fire-and-forget utterances inside the shared grace window -- recorded once connected and immediately before the publish, and kept when the publish rejects. Both helpers are exported so thalovant-mcp can run the same vectors against the version it resolves. Run against the shared refusal vectors plus five end-to-end asks over a fake transport. An ask or query the hub finishes without speaking rejects with ThalovantNoReplyError, a ThalovantTimeoutError raised only on the hub's own end of turn (with no speech, no failure event and no end of turn the deadline is a plain timeout), and HubSession keeps its link on it; the handled turn's conversation state is recorded in the listener, before the error; run against the shared no-reply vectors.",
       "status": "required",
@@ -327,24 +332,24 @@
     },
     "runtime": {
       "implementation": {
-        "src/client.ts": "e897322033a0125088a0f7f3263d8f530f2627d26e2c0075eed86fe933eb82c4",
+        "src/client.ts": "67e36e42d5dc8bbdd80ddc28af7c9bc163f85b73efd9641552943196def73850",
         "src/events.ts": "461177330c93685b07937ab2d5577ad4a29c4214690659ae877b8e2a49cbd752",
         "src/noise.ts": "859754e8db0a40f932d146eca48ec7e5f52f8444847f5b8396291473fda9fc26",
-        "src/question.ts": "fab2cb28475f4b483e8e8425f271cd4bcdd4341c13935c48f2301dd3dcbdb53e",
-        "src/session.ts": "da8882b465c1ab617f71f8e2168dabffe7a52509b99b08b572da70007bc49223",
+        "src/question.ts": "7c3ee3ccb21fb829cc4307853a0d9ae18a48f594cd2095ac7ed89e6e815a1baa",
+        "src/session.ts": "c9d6076d7cc6ba4c0e33b1e598fc60e6a820057e98c98834f57e02ea28a2338b",
         "src/transport-core.ts": "c3e8a491545965f9e5b92e18f9e9882003328074415d04b751ea15d397f0b245"
       },
       "reason": "Applicable public behavior is implemented and exercised by the named regression suites and shared fixtures. HiveMind #251/#252 only changes the Python upstream client dispatcher; this consumer uses native single-dispatch transports (MCP delegates to the Node SDK), or caller-owned frame parsing in embedded C. No Python HiveMind bus dependency or slave-protocol reinjection exists here. Python now requires fixed upstream 1.1.9a1 and removes its identity-based suppression; equal independent native frames remain distinct. Reply claim metadata follows the Python string-ID contract, with first-seen ordering, case-sensitive fallback stages and legacy unstamped success. Invalid non-string stamps are ignored. Embedded C exposes bounded extraction and claim classification while its caller retains ordered IDs. A skill's own speak event may now assert `data.meta.thalovant_claimed === true` to positively claim a fallback-tier reply; `replyClaimMetadata` checks that first, only after the handled/ok/no-failure gate, so it can only turn a would-be false into true and a reply whose skill never sets it is judged exactly as before. The assertion scan is restricted to the skill's own `speak`/`ovos.utterance.speak` event (never the wider media-events set, and never another correlated event such as `ovos.utterance.handled` that this reply happens to carry with the same meta shape). A matching managed queue notice extends only the implicit ask budget once. Abort, hard timeout and no-replay are covered in ask-wait-deadlines and the encrypted socket tests. After acknowledgement, a late write error cannot cause a resend. A closed socket releases a queued turn. Python scoped conversations now retain the same omitted ask budget as direct calls. No wire or consumer behavior change. A send that waits for no answer (emit, reply, sendUtterance, sendAction, sendCode, propagate, escalate, broadcast, and the same sends of a conversation and of HubSession) writes its frame once and then waits on the verdict of the session it wrote on, held from before the write: accepted after KK, on an authenticated hub frame, or when the WebSocket is still open 750 ms after the handshake and the socket has been read since; a close before that is raised from the send as ThalovantClientKeyRejectedError after XX, ThalovantHubRefusedError otherwise, and ThalovantConnectionError when the close is not a refusal. The caller's own close ends the wait quietly, a refusal already read still wins, and the wait has an upper limit that is an error. HTTPS polling and MQTT do not wait, nor does a caller's transport without a verdict. healthcheck() stays synchronous and gains confirmed; checkHealth() waits for the same signals, rejects with the refusal, and reports a link whose verdict could not be had as connected and not confirmed. Node has no redial inside a send, so the reference's rules about one do not arise. Evidence: test/sent-means-accepted.test.ts.",
       "status": "required",
       "tests": {
         "test/ask-wait-deadlines.test.ts": "3501071577c8bf3d2fc7619a8bd054523e14a2a32d922825e0c61bdd745f5539",
-        "test/noise-transports.test.ts": "06ddd7ada87e9032c9c5f5de82576fdd848d555a955c143d77efb8617179c9a2",
+        "test/noise-transports.test.ts": "1c21fa8ed13cbe23e86fa9567ff07fc0e9d5331e9bb5c115640654699189ab9b",
         "test/python-parity.test.ts": "56de801601cbf7e6060c6504484b8ba66ef4092415e474cc37dfe49370c959c8",
         "test/question-deadline.test.ts": "9e707c4bfa1bf5b5150604c2b688167a06126043329ec5d4331ba799ff681366",
         "test/question-over-a-dropped-link.test.ts": "356d854e8e07e48dfa43ecc0d750fbd356aca13f1d0ec91e2255b094cc45572e",
         "test/reply-claim-vectors.json": "303bc10666baafbc85e67d7a9dcd6e0fbb16a99e539aed6d829fb0f4744c96b8",
         "test/reply-claims.test.ts": "4952c6ec63cf0144cf87d8e20999e8e6a952576e2912b1d55fa41d25ca5742f4",
-        "test/sent-means-accepted.test.ts": "e84a09d408a9fae87511bc452f7ff965056855c9f61062f634630cf9cd72d7db"
+        "test/sent-means-accepted.test.ts": "61173ed1d34686a36637f10ba7f7f47376e3fb0afd18ccc4563d42b0aee13ae6"
       },
       "vectors": {
         "reply-claim-vectors.json": "test/reply-claim-vectors.json"
@@ -352,15 +357,20 @@
     },
     "session": {
       "implementation": {
-        "src/link-keeping.ts": "466a3be7135437eeac402b7966da488fed753c01fd6da8ec969384ba605ac100",
-        "src/question.ts": "fab2cb28475f4b483e8e8425f271cd4bcdd4341c13935c48f2301dd3dcbdb53e",
-        "src/session.ts": "da8882b465c1ab617f71f8e2168dabffe7a52509b99b08b572da70007bc49223"
+        "src/link-keeping.ts": "cae1f3be83cbd57f6e29276aca67b3e1065bd08698a9c207ecd3ac875a870acf",
+        "src/moves.ts": "ade6a7bb0e964918210b7135a4464e8b8e53c1e8d8f4a4fc89d08d04c633a543",
+        "src/platform/browser.ts": "2baa5d323afc792e1e32a9172f21777888170b0b2ae916320d4098d82f28f430",
+        "src/platform/node.ts": "6ae7cbe8ac8e77c88c021e781c9ad56277f587373b9bbff904f2d17fea013ecf",
+        "src/question.ts": "7c3ee3ccb21fb829cc4307853a0d9ae18a48f594cd2095ac7ed89e6e815a1baa",
+        "src/session.ts": "c9d6076d7cc6ba4c0e33b1e598fc60e6a820057e98c98834f57e02ea28a2338b"
       },
-      "reason": "Applicable public behavior is implemented and exercised by the named regression suites and shared fixtures. The connected-client factory owns failed connection cleanup; Python performs that dial internally and retains failed retirement before replacement. HubSession.run() keeps the link by the policy (HubSessionPolicy, now defined in src/link-keeping.ts beside LinkSupervisor, whose decisions run() follows: probe cadence, retry ladder, a settle window that reads a close right after the handshake as a refusal, refusalGraceSeconds before ThalovantHubRefusedError, and a stop at once on ThalovantHubKeyChangedError), exercised in test/home-link.test.ts and test/link-keeping-vectors.test.ts.",
+      "reason": "Applicable public behavior is implemented and exercised by the named regression suites and shared fixtures. The connected-client factory owns failed connection cleanup; Python performs that dial internally and retains failed retirement before replacement. HubSession.run() keeps the link by the policy (HubSessionPolicy, now defined in src/link-keeping.ts beside LinkSupervisor, whose decisions run() follows: probe cadence, retry ladder, a settle window that reads a close right after the handshake as a refusal, refusalGraceSeconds before ThalovantHubRefusedError, and a stop at once on ThalovantHubKeyChangedError), exercised in test/home-link.test.ts and test/link-keeping-vectors.test.ts. HubSession.run() follows the computer (src/moves.ts, test/moves.test.ts): a held link is replaced at once, once the calls under way are done, when a 2 s look took over 20 s by the wall clock (over 80 s in a hidden page, whose timers a browser holds back) or this computer goes out from another address (in a browser, the online event), and with no link it dials at once on a fresh ladder, the refusal clock going on; the close of the old link holds the new dial for 250 ms at most and stays the session's; reply() goes out beside a question, as it did, leaves the link to it when it fails, and rejects when the session closes its link before the hub is known to have it.",
       "status": "required",
       "tests": {
+        "test/browser-smoke.test.ts": "bf4746b90504525752dcd7c547f19e34bd30ac9809ff8d318623bec1b8c0f1d8",
         "test/home-link.test.ts": "a976739d16bffac8611f2bfbefc243ddb0da68662e94cdc4f8e8a956ab0eebae",
         "test/link-keeping-vectors.test.ts": "2d53e5a17c886c786a45a6a611f47734bd67b7d7c4bee56f1e8f592ab575c0fd",
+        "test/moves.test.ts": "1efe62a5b74a281122900ac3e7f7c611e0d8071975176da6af65b8bf478bf471",
         "test/question-deadline.test.ts": "9e707c4bfa1bf5b5150604c2b688167a06126043329ec5d4331ba799ff681366",
         "test/question-over-a-dropped-link.test.ts": "356d854e8e07e48dfa43ecc0d750fbd356aca13f1d0ec91e2255b094cc45572e",
         "test/session.test.ts": "d1d5ae8e76469dc534233859de5de37ce92f308d050646d3551f5a06279ee56b"
@@ -407,7 +417,8 @@
     "3518b4993cd90d5e37c54bced7ac4e817c0da2f816111dbabd1633d050d24a4f",
     "3d1da709c8ed4b3bf79e808df8031e3def8ce26675e05f30e0f8c63571fbdd24",
     "afabee10879a75fdb9076de0201c261d65301f41fc5b6206e5b09b5df0efe72b",
-    "6b71813d4c50838a85d5b83c4920dad19d0f2e4155e74d413f229db9b833ad4e"
+    "6b71813d4c50838a85d5b83c4920dad19d0f2e4155e74d413f229db9b833ad4e",
+    "48d83eb3103dc8c817bd4059dbc00a264ce1f02e656113332cd380f0119ce66b"
   ],
   "schema_version": 1
 }

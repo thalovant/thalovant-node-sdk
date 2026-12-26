@@ -150,6 +150,7 @@ test("HTTP rejects a non-Noise offer and an HTTP-200 application error without c
 
 class Broker extends EventEmitter {
   connected = true;
+  readonly options: IClientOptions = {};
   peer?: ReturnType<typeof createV3HubPeer>;
   pinnedClientKey?: Uint8Array;
   patterns: string[] = [];

@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.13.16 — Unreleased
+
+**`HubSession.run()` connects again as soon as the computer wakes up or changes network.** The link is gone then, but nothing says so: it was found out when the next question went unanswered, and what the hub said meanwhile was lost. In tests on one computer a new link took 1 to 3 seconds after a new network, and about one after a sleep. A question under way is not cut; the link is replaced after it. With no link, a wait between attempts ends at once.
+
+Read first:
+
+- `run()` looks every 2 seconds at the addresses the computer goes out from. Nothing is sent. Another address, a renewed temporary IPv6 one or a VPN included, replaces the link once.
+- A sleep of less than 20 seconds on the same network is not noticed. This SDK sends no ping of its own, so a link that such a sleep broke is found out when the next question goes unanswered.
+- A web page cannot see its address. There the browser's `online` event stands for a new network. In a hidden page only a sleep of more than 80 seconds counts, because a browser holds its timers back for up to a minute.
+- Not measured over HTTPS polling and MQTT. There the hub, or whoever reads the MQTT status topic, can for a while take the old link for the new one: see `AUDIT.md`.
+
+Also:
+
+- The close of an old link holds up a new dial for a quarter of a second at most, and goes on in the background. `HubSession.close()` waits for it.
+- An old link that fails to close no longer ends `run()`. The next attempt closes it again, on the retry ladder.
+- A WebSocket that this side closes is cut after 2 seconds when nobody answers. It kept the process alive for up to 30.
+- New: `LinkSupervisor.moved()`, for a program that keeps its own link with it.
+- `HubSession.reply()` already went out while a question waits. One that fails now says so at once instead of after the question, and leaves the link to that question. One whose link the session closes before the hub is known to have it now rejects; it resolved.
+- An MQTT client that is closed no longer connects again to send its "offline". That could replace the "online" of a newer link.
+
+Tests: `test/moves.test.ts`, `test/browser-smoke.test.ts`, `test/sent-means-accepted.test.ts`.
+
 ## 0.13.15 — Unreleased
 
 **One question, one deadline.** From the automated review comments still open on merged pull requests.

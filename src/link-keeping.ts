@@ -146,4 +146,12 @@ export class LinkSupervisor {
     this.wait = this.policy.nextWait(this.wait);
     return { action: "retry", waitSeconds: wait };
   }
+
+  /**
+   * The computer slept or changed network: the ladder counted failures of
+   * another one. The refusal clock goes on, for a refusal is the hub's own word.
+   */
+  moved(): void {
+    this.wait = this.policy.retrySeconds;
+  }
 }

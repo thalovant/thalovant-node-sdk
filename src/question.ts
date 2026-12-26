@@ -77,6 +77,7 @@ export interface QuestionSendOptions extends SendOptions {
 // Kept beside the objects and not on them: callers see neither.
 const unsent = new WeakSet<object>();
 const windows = new WeakMap<object, QuestionWait>();
+const givenUp = new WeakSet<object>();
 
 /** Record that the question `error` ended was never written: that says nothing against the link. */
 export function markUnsent(error: unknown): void {
@@ -94,6 +95,19 @@ export function handWindow(options: object, wait: QuestionWait): void {
 
 export function handedWindow(options: object): QuestionWait | undefined {
   return windows.get(options);
+}
+
+/**
+ * Record that a session closes `client` for a reason of its own, which is not
+ * the caller hanging up: a message still waiting for the hub's word then fails.
+ */
+export function markGivenUp(client: object, by = true): void {
+  if (by) givenUp.add(client);
+  else givenUp.delete(client);
+}
+
+export function isGivenUp(client: object): boolean {
+  return givenUp.has(client);
 }
 
 /** Whether `error` is a link that may come back. A refusal, or another key, is not. */

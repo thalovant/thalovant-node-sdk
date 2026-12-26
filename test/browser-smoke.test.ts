@@ -32,8 +32,8 @@ async function buildBrowserBundle(): Promise<string> {
     await mkdir(join(dir, "node_modules", "@thalovant"), { recursive: true });
     await symlink(repoRoot, join(dir, "node_modules", "@thalovant", "sdk"), "junction");
     await writeFile(join(dir, "entry.js"), [
-      'import { HiveMindMqttTransport, ThalovantClient, ThalovantControlPlane, ThalovantIdentity } from "@thalovant/sdk";',
-      "globalThis.__thalovantSdk = { HiveMindMqttTransport, ThalovantClient, ThalovantControlPlane, ThalovantIdentity };",
+      'import { HiveMindMqttTransport, HubSession, HubSessionPolicy, ThalovantClient, ThalovantControlPlane, ThalovantIdentity } from "@thalovant/sdk";',
+      "globalThis.__thalovantSdk = { HiveMindMqttTransport, HubSession, HubSessionPolicy, ThalovantClient, ThalovantControlPlane, ThalovantIdentity };",
       "",
     ].join("\n"), "utf8");
     const result = await build({
@@ -107,7 +107,7 @@ test("browser bundle builds without Node builtins, ws, or mqtt", async () => {
   assert.ok(!/node_modules\/ws\//.test(bundle), "the ws package leaked into the browser bundle");
   assert.ok(!/node_modules\/mqtt\//.test(bundle), "the mqtt package leaked into the browser bundle");
   assert.ok(!/node_modules\/yaml\//.test(bundle), "the yaml package leaked into the browser bundle");
-  for (const builtin of ["node:crypto", "node:fs", "node:net", "node:os", "node:path", "node:zlib"]) {
+  for (const builtin of ["node:crypto", "node:dgram", "node:fs", "node:net", "node:os", "node:path", "node:zlib"]) {
     assert.ok(!bundle.includes(builtin), `${builtin} leaked into the browser bundle`);
   }
 });
@@ -220,6 +220,52 @@ test("browser bundle has no loopback listener: browserLogin refuses, and the cho
   assert.equal(token.access_token, "tvpat-browser-bundle");
   assert.equal(api.tokenId, "tok-bundle");
   assert.deepEqual(asked, ["POST /v1/auth/device/authorize", "POST /v1/auth/device/token"]);
+});
+
+test("in a browser a session follows the online event and a sleep, and a hidden page's late timers are no sleep", async (t) => {
+  const sandbox = createSandbox();
+  const page = new EventTarget();
+  let listening = 0;
+  const visible = { visibilityState: "visible" };
+  sandbox.document = visible;
+  sandbox.addEventListener = (type: string, listener: () => void) => { listening += 1; page.addEventListener(type, listener); };
+  sandbox.removeEventListener = (type: string, listener: () => void) => { listening -= 1; page.removeEventListener(type, listener); };
+  runInContext(await bundlePromise, sandbox as object);
+  // The page's own clock on the wall, which the test puts forward.
+  runInContext("{ const now = Date.now; globalThis.slept = 0; Date.now = () => now() + slept; }", sandbox as object);
+  const sdk = sandbox.__thalovantSdk as Record<string, any>;
+  let built = 0;
+  const session = new sdk.HubSession(async () => {
+    built += 1;
+    let phase = "ready";
+    return { connectionInfo: () => ({ phase }), on: () => ({ close() {} }), close: async () => { phase = "closed"; } };
+  }, { warm: false, settleSeconds: 0, policy: new sdk.HubSessionPolicy(30, 120, 0.05, 30) });
+  t.after(() => session.close());
+  const links = async (count: number): Promise<void> => {
+    const deadline = performance.now() + 5_000;
+    while (built !== count || !session.connected) {
+      assert.ok(performance.now() < deadline, `${built} links, expected ${count}`);
+      await new Promise(resolve => setTimeout(resolve, 5));
+    }
+    // Several probes later there is still no other one.
+    await new Promise(resolve => setTimeout(resolve, 200));
+    assert.equal(built, count);
+  };
+  const running = session.run();
+  await links(1);
+  page.dispatchEvent(new Event("online"));
+  await links(2);
+  sandbox.slept = 30_000;
+  await links(3);
+  // A browser wakes a hidden page once a minute.
+  visible.visibilityState = "hidden";
+  sandbox.slept = 90_000;
+  await links(3);
+  sandbox.slept = 3_600_000;
+  await links(4);
+  await session.close();
+  await running;
+  assert.equal(listening, 0);
 });
 
 test("browser bundle connects WSS through the global WebSocket and Web Crypto", async () => {
