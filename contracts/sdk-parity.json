@@ -23,7 +23,7 @@
         "src/client.ts": "67e36e42d5dc8bbdd80ddc28af7c9bc163f85b73efd9641552943196def73850",
         "src/events.ts": "461177330c93685b07937ab2d5577ad4a29c4214690659ae877b8e2a49cbd752",
         "src/platform/browser.ts": "2baa5d323afc792e1e32a9172f21777888170b0b2ae916320d4098d82f28f430",
-        "src/platform/node.ts": "007bdd1a7a23fd00741149ff5d735f5f271a29cbb35d3b5b11608decd320224d",
+        "src/platform/node.ts": "587afe55bb52edd5b4c767a1834230e165ae5446ccc799a903c99f63c3b8f50a",
         "src/transport-core.ts": "c3e8a491545965f9e5b92e18f9e9882003328074415d04b751ea15d397f0b245",
         "src/wire.ts": "c18644a51168e22c2cec2869dcc3f5fdd4d283cab878c8504a04129fb93f95c8"
       },
@@ -183,7 +183,7 @@
         "src/noise-store.ts": "03fefa0f4a6bd96d2b8d6267e1484a0705ba4f4f5cdf4eecae08355e64f9a447",
         "src/noise.ts": "859754e8db0a40f932d146eca48ec7e5f52f8444847f5b8396291473fda9fc26",
         "src/platform/browser.ts": "2baa5d323afc792e1e32a9172f21777888170b0b2ae916320d4098d82f28f430",
-        "src/platform/node.ts": "007bdd1a7a23fd00741149ff5d735f5f271a29cbb35d3b5b11608decd320224d",
+        "src/platform/node.ts": "587afe55bb52edd5b4c767a1834230e165ae5446ccc799a903c99f63c3b8f50a",
         "src/rich.ts": "79fbed3f733dfef47825ca5f376934de67ad7249a821bcd001db269303f37b8e",
         "src/session.ts": "c9d6076d7cc6ba4c0e33b1e598fc60e6a820057e98c98834f57e02ea28a2338b",
         "src/transport-core.ts": "c3e8a491545965f9e5b92e18f9e9882003328074415d04b751ea15d397f0b245",
@@ -211,7 +211,7 @@
       "implementation": {
         "src/identity.ts": "2559d7a6c69025079c3706eb0afd2b5a89406f780ee43d79a8bd7ae58db285a1",
         "src/noise-store.ts": "03fefa0f4a6bd96d2b8d6267e1484a0705ba4f4f5cdf4eecae08355e64f9a447",
-        "src/platform/node.ts": "007bdd1a7a23fd00741149ff5d735f5f271a29cbb35d3b5b11608decd320224d",
+        "src/platform/node.ts": "587afe55bb52edd5b4c767a1834230e165ae5446ccc799a903c99f63c3b8f50a",
         "src/protocols.ts": "5d8b7d059869a31a1c496bde196b3c3041098e5d15f8228f424e7150ccae81f5",
         "src/slashes.ts": "887aebfc62b545e0343037416127d96496248b28fe1209f582c86bbb30e11f9d",
         "src/transport-core.ts": "c3e8a491545965f9e5b92e18f9e9882003328074415d04b751ea15d397f0b245"
@@ -243,7 +243,7 @@
       "implementation": {
         "src/inventory.ts": "fafa87e316d0351736b05d833a1b54379ee114d3cea748b031acb5e8c03adab2",
         "src/platform/browser.ts": "2baa5d323afc792e1e32a9172f21777888170b0b2ae916320d4098d82f28f430",
-        "src/platform/node.ts": "007bdd1a7a23fd00741149ff5d735f5f271a29cbb35d3b5b11608decd320224d"
+        "src/platform/node.ts": "587afe55bb52edd5b4c767a1834230e165ae5446ccc799a903c99f63c3b8f50a"
       },
       "reason": "Applicable public behavior is implemented and exercised by the named regression suites and shared fixtures.",
       "status": "required",
@@ -360,7 +360,7 @@
         "src/link-keeping.ts": "cae1f3be83cbd57f6e29276aca67b3e1065bd08698a9c207ecd3ac875a870acf",
         "src/moves.ts": "ade6a7bb0e964918210b7135a4464e8b8e53c1e8d8f4a4fc89d08d04c633a543",
         "src/platform/browser.ts": "2baa5d323afc792e1e32a9172f21777888170b0b2ae916320d4098d82f28f430",
-        "src/platform/node.ts": "007bdd1a7a23fd00741149ff5d735f5f271a29cbb35d3b5b11608decd320224d",
+        "src/platform/node.ts": "587afe55bb52edd5b4c767a1834230e165ae5446ccc799a903c99f63c3b8f50a",
         "src/question.ts": "7c3ee3ccb21fb829cc4307853a0d9ae18a48f594cd2095ac7ed89e6e815a1baa",
         "src/session.ts": "c9d6076d7cc6ba4c0e33b1e598fc60e6a820057e98c98834f57e02ea28a2338b"
       },

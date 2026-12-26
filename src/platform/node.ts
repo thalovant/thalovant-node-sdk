@@ -145,6 +145,7 @@ function keepAsking(socket: WebSocket, wire: Duplex): void {
   let timer: NodeJS.Timeout;
   const then = (step: () => void, ms: number) => { timer = setTimeout(step, ms).unref(); };
   const look = () => {
+    if (socket.readyState !== WebSocket.OPEN) return; // closed between the timer and its answer
     const left = heard + after - performance.now();
     if (left > 0) return then(look, left);
     const asked = performance.now();
