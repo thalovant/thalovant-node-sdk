@@ -12,6 +12,7 @@ import {
   randomBytes as nodeRandomBytes,
   randomUUID as nodeRandomUUID,
 } from "node:crypto";
+import { createSocket } from "node:dgram";
 import { accessSync, constants as fsConstants } from "node:fs";
 import { chmod, mkdir, open, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -24,6 +25,12 @@ import { ThalovantIdentityError } from "../errors.js";
 import type { PlatformWebSocket } from "./types.js";
 
 const AUTH_TAG_SIZE = 16;
+/**
+ * How long, in milliseconds, a socket this side closes waits for the other
+ * side's close. Nobody answers on a network that is gone, and the socket keeps
+ * the process alive meanwhile.
+ */
+const CLOSE_ANSWER_MS = 2_000;
 
 export const isBrowserPlatform = false;
 
@@ -110,6 +117,7 @@ class NodePlatformWebSocket implements PlatformWebSocket {
 
   close(): void {
     this.socket.close();
+    setTimeout(() => this.socket.terminate(), CLOSE_ANSWER_MS).unref();
   }
 
   terminate(): void {
@@ -125,6 +133,44 @@ function normalizeWsData(data: WebSocket.RawData): string | Uint8Array {
     return Buffer.concat(data);
   }
   return Buffer.isBuffer(data) ? data : Buffer.from(data);
+}
+
+/**
+ * The addresses this computer goes out from, for IPv4 and IPv6: another one
+ * means another network. Nothing is sent, for a UDP socket only looks up its
+ * way out, towards addresses kept for documentation. Never rejects.
+ */
+export async function ownAddresses(): Promise<string> {
+  const both = await Promise.all([ownAddressTowards("udp4", "192.0.2.1"), ownAddressTowards("udp6", "2001:db8::1")]);
+  return both.join(" ");
+}
+
+function ownAddressTowards(type: "udp4" | "udp6", far: string): Promise<string> {
+  return new Promise<string>((resolve, reject) => {
+    const socket = createSocket(type);
+    socket.unref();
+    socket.once("close", () => reject(new Error("no address")));
+    socket.once("error", () => socket.close());
+    socket.once("connect", () => {
+      try {
+        resolve(socket.address().address);
+      } catch {
+        // No address, then.
+      }
+      socket.close();
+    });
+    socket.connect(9, far);
+  }).catch(() => "");
+}
+
+/** Only a browser says when it is online again; here the addresses tell. */
+export function onOnline(_heard: () => void): () => void {
+  return () => {};
+}
+
+/** Whether timers may run far too late although the computer is awake. */
+export function timersHeldBack(): boolean {
+  return false;
 }
 
 /** Reads a secret file after enforcing owner-only permissions. */

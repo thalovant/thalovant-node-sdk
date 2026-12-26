@@ -1,5 +1,17 @@
 # Maintenance report
 
+## 2026-12-26 - A session follows a sleep and a new network
+
+Limits first: only while `HubSession.run()` runs; a sleep of less than 20 seconds is not seen; a real sleep, a real change of network, a real browser and a real hub were not tried.
+
+Changed: `src/moves.ts` (new: `Moves`), `src/platform/node.ts` and `src/platform/browser.ts` (`ownAddresses`, `onOnline`, `timersHeldBack`; `node:dgram` is imported in the first one only), `src/session.ts` (`run`, `runWatching`, `keepLink`, `leaveBehind`, `pause`, `cleanup`, `close`), `src/link-keeping.ts` (`LinkSupervisor.moved`), `test/moves.test.ts` (new), `test/browser-smoke.test.ts`, `contracts/sdk-parity.json`. Ported from the Python SDK (`docs/follow-the-computer-porting.md` there). `reply()` already went beside a question, so it only has a test.
+
+The parity record adds Python reference `526244e701c4`. No version change: the release workflow sets it on merge.
+
+Verification, on a laptop with Node 22 and in-process fakes only: `npm test` (1238 tests: 1237 pass, 1 skipped), `npm pack --dry-run`, `npm audit`, `check-sdk-parity.py --consumer thalovant-node-sdk`. The new tests pass 10 times in a row, and 11 of them fail when a move is never told. A process with a session was frozen for 25 seconds, four times: a new link 0.8 s after it woke up, of which 0.75 s is the settle window. With the old connection gone silent behind a proxy, the new link was up 0.9 to 2.5 s after the move (six runs).
+
+Transparency Report: AI model Claude Opus 5.6 (Claude Code). Actions: wrote the change, the tests and these notes. Oversight: task set by the owner; no line-by-line human review.
+
 ## 2026-12-25 - One question, one deadline
 
 Before: a session question's `timeoutMs` did not count the wait for the session's other calls or the first dial; a question that had timed out behind another message was still written; the session closed a healthy link for it; and the 6 seconds a question may wait for a dropped link could be spent twice. Now one deadline covers the call, one window covers the recovery, and a question that is still queued when its time ends is never written and leaves the link up.

@@ -151,6 +151,23 @@ class BrowserPlatformWebSocket implements PlatformWebSocket {
   }
 }
 
+/** A page cannot read its own address: {@link onOnline} tells of another network. */
+export async function ownAddresses(): Promise<string> {
+  return "";
+}
+
+/** Call `heard` each time the browser is online again, until the returned function is called. */
+export function onOnline(heard: () => void): () => void {
+  const page = globalThis as Partial<Pick<EventTarget, "addEventListener" | "removeEventListener">>;
+  page.addEventListener?.("online", heard);
+  return () => page.removeEventListener?.("online", heard);
+}
+
+/** Whether timers may run far too late although the computer is awake: those of a hidden page do. */
+export function timersHeldBack(): boolean {
+  return (globalThis as { document?: { visibilityState?: string } }).document?.visibilityState === "hidden";
+}
+
 export async function readSecretFile(path: string, description: string): Promise<string> {
   throw new ThalovantIdentityError(
     `Reading the ${description} from disk is not supported in browsers: ${path}. ` +

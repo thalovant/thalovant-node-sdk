@@ -543,6 +543,24 @@ sending again, and use a new key, because the same key replays the failed record
 `ThalovantPlanError` (HTTP 402, or 403 with `plan_limit`). `owner_locked` and `account_locked` (403)
 arrive as a plain `ThalovantApiError` with `code` set.
 
+## A session that stays connected
+
+`HubSession.run()` keeps a link to the hub until `close()`. It connects again after a drop, waits
+longer after each failed attempt, and follows the computer: after a sleep of more than 20 seconds
+or on a new network it replaces the link within about 3 seconds, once a question under way is done.
+A shorter sleep on the same network is not noticed. In a
+web page, the browser's `online` event stands for a new network.
+
+```ts
+import { HubSession } from "@thalovant/sdk";
+
+const session = HubSession.forIdentity(identity, { warm: false });
+const running = session.run();   // rejects when the hub refuses for good
+const answer = await session.ask("Will it rain today?");
+await session.close();
+await running;
+```
+
 ## Documentation
 
 Everything else lives in the documentation: <https://docs.thalovant.com/developers/sdks/node/>

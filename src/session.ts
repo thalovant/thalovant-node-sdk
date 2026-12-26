@@ -22,6 +22,7 @@ import {
 import type { ThalovantIdentity } from "./identity.js";
 import { refusalAfterHandshake, type SendOptions } from "./transport.js";
 import { HubSessionPolicy, LinkSupervisor } from "./link-keeping.js";
+import { Moves } from "./moves.js";
 
 // Defined beside the rules it parameterises, and exported here as it always was.
 export { HubSessionPolicy };
@@ -52,6 +53,12 @@ export interface HubSessionOptions {
 const SETTLE_CHECK_MS = 50;
 /** A held link is looked at this often between two probes, in milliseconds, to notice a drop. */
 const WATCH_MS = 1_000;
+/**
+ * How long, in milliseconds, a new dial waits for the close of a link the
+ * computer moved away from. On a dead network nobody answers that close; on a
+ * working one it goes out ahead of the new handshake all the same.
+ */
+const LEAVE_MS = 250;
 /** The longest single timer a runtime accepts, in milliseconds. */
 const MAX_TIMER_MS = 2_147_483_647;
 
@@ -107,6 +114,8 @@ export class HubSession {
   private dialSpent = false;
   /** The close of `retired` that is under way. */
   private cleaning: Promise<void> | undefined;
+  /** Clients of a network the computer has left, whose close is not over: `close()` sees to them. */
+  private readonly leftBehind = new Set<HubSessionClient>();
   private subscriptions = new Map<
     symbol,
     { name: string; handler: EventHandler; bound?: ThalovantSubscription }
@@ -242,7 +251,7 @@ export class HubSession {
     });
   }
   /** `operation` in its turn. With a `limit` it is never started once that has passed. */
-  private exclusive<T>(operation: () => Promise<T>, limit?: { deadline?: number; signal?: AbortSignal }): Promise<T> {
+  private exclusive<T>(operation: () => Promise<T>, limit?: { deadline?: number; signal?: AbortSignal; untilClosed?: boolean }): Promise<T> {
     let withdrawn = false;
     const turn = this.queue;
     const result = turn.then(async () => {
@@ -272,11 +281,16 @@ export class HubSession {
     if (!retired) return Promise.resolve();
     // Shared: a question does not wait for the close past its deadline, and
     // the next dial then finds it still under way.
-    this.cleaning ??= Promise.resolve()
+    if (this.cleaning) return this.cleaning;
+    const cleaning = Promise.resolve()
       .then(() => retired.close())
-      .then(() => { this.retired = undefined; })
-      .finally(() => { this.cleaning = undefined; });
-    return this.cleaning;
+      .then(() => {
+        this.leftBehind.delete(retired);
+        if (this.retired === retired) this.retired = undefined;
+      })
+      .finally(() => { if (this.cleaning === cleaning) this.cleaning = undefined; });
+    this.cleaning = cleaning;
+    return cleaning;
   }
   private async drop(): Promise<void> {
     if (this.client) {
@@ -557,23 +571,42 @@ export class HubSession {
    * {@link ThalovantHubKeyChangedError}: retrying cannot change that. The
    * decisions are {@link LinkSupervisor}'s.
    *
+   * When the computer has slept or changed network, a held link is replaced
+   * at once, but not under a question; and with no link, the next attempt is
+   * made at once and the ladder starts afresh.
+   *
    * Resolves once the session is closed; rejects with an `AbortError` when
    * `signal` aborts, which stops keeping the link without closing it.
    */
   async run(options: { signal?: AbortSignal } = {}): Promise<void> {
-    const signal = options.signal;
+    await this.runWatching(new Moves(), options.signal);
+  }
+  private async runWatching(moves: Moves, signal?: AbortSignal): Promise<void> {
+    moves.start();
+    try {
+      await this.keepLink(moves, signal);
+    } finally {
+      moves.stop();
+    }
+  }
+  private async keepLink(moves: Moves, signal?: AbortSignal): Promise<void> {
     const supervisor = new LinkSupervisor(this.policy);
     while (!this.closed) {
       if (signal?.aborted) throw abortError();
       let attempted: Promise<void> | undefined;
       let failure: unknown;
+      let retryBefore = 0;
       await this.exclusive(async () => {
         if (this.client && !alive(this.client)) {
-          await this.drop();
+          // The next dial closes a client that would not close, and reports it.
+          await this.drop().catch(() => undefined);
           // A drop dials again at once: the ladder was reset when it came up.
           supervisor.after("dropped", this.clock());
         }
         if (this.client || this.closed || this.clock() < this.nextRetry) return;
+        // A change while dialling is seen afterwards.
+        if (!this.dialing) moves.settle();
+        retryBefore = this.nextRetry;
         attempted = this.within(this.ensure(true), { untilClosed: true })
           .then(() => undefined, (error: unknown) => { failure = error; });
       });
@@ -589,22 +622,57 @@ export class HubSession {
           : "failed";
         const decision = supervisor.after(outcome, this.clock());
         if (decision.action === "give_up") throw failure;
+        // An old client that would not close failed the attempt before the
+        // session's ladder could count it.
+        if (decision.action === "retry" && this.nextRetry === retryBefore) this.nextRetry = this.clock() + decision.waitSeconds;
       }
       if (this.closed) break;
       const held = this.client;
+      let moved: boolean;
       if (held && alive(held)) {
-        await this.pause(this.policy.probeSeconds, signal, held);
+        moved = await this.pause(this.policy.probeSeconds, moves, signal, held);
+        if (moved) await this.leaveBehind(held, signal);
       } else {
         const untilRetry = Math.max(0, this.nextRetry - this.clock());
-        await this.pause(Math.min(this.policy.probeDownSeconds, untilRetry), signal);
+        moved = await this.pause(Math.min(this.policy.probeDownSeconds, untilRetry), moves, signal);
+      }
+      if (moved) {
+        supervisor.moved();
+        this.wait = this.policy.retrySeconds;
+        this.nextRetry = 0;
       }
     }
   }
-  /** Wait `seconds`, until woken by close(), until `watch` dies, or until `signal` aborts. */
-  private pause(seconds: number, signal?: AbortSignal, watch?: HubSessionClient): Promise<void> {
+  /** Drop the link the computer moved away from, once the calls before this one are done with it. */
+  private async leaveBehind(client: HubSessionClient, signal?: AbortSignal): Promise<void> {
+    try {
+      await this.exclusive(async () => {
+        // A question may have replaced the link meanwhile.
+        if (this.client !== client) return;
+        await this.dropWithin(performance.now() + LEAVE_MS).catch(() => undefined);
+        if (this.retired !== client) return;
+        // Its close goes on, and holds up no dial.
+        this.leftBehind.add(client);
+        this.retired = undefined;
+        this.cleaning = undefined;
+      }, { signal, untilClosed: true });
+    } catch (error) {
+      if (!this.closed) throw error;
+    }
+  }
+  /**
+   * Wait `seconds`, until woken by close(), until the computer moves, until
+   * `watch` dies, or until `signal` aborts. Whether the computer has moved.
+   */
+  private pause(seconds: number, moves: Moves, signal?: AbortSignal, watch?: HubSessionClient): Promise<boolean> {
     return new Promise((resolve, reject) => {
       if (signal?.aborted) {
         reject(abortError());
+        return;
+      }
+      // It moved while nobody listened: during the dial, say.
+      if (moves.moved()) {
+        resolve(true);
         return;
       }
       const until = performance.now() + seconds * 1000;
@@ -613,8 +681,9 @@ export class HubSession {
         clearTimeout(timer);
         signal?.removeEventListener("abort", onAbort);
         this.wakers.delete(wake);
+        moves.listen(undefined);
         if (error) reject(error);
-        else resolve();
+        else resolve(moves.moved());
       };
       const onAbort = (): void => finish(abortError());
       const wake = (): void => finish();
@@ -628,6 +697,7 @@ export class HubSession {
       };
       signal?.addEventListener("abort", onAbort, { once: true });
       this.wakers.add(wake);
+      moves.listen(wake);
       tick();
     });
   }
@@ -642,6 +712,10 @@ export class HubSession {
     for (const wake of [...this.wakers]) wake();
     return this.exclusive(async () => {
       await this.drop();
+      await Promise.all([...this.leftBehind].map(async (client) => {
+        await client.close();
+        this.leftBehind.delete(client);
+      }));
       this.subscriptions.clear();
     });
   }
