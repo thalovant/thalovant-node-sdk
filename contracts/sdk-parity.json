@@ -20,7 +20,7 @@
     },
     "binary": {
       "implementation": {
-        "src/client.ts": "1e3a58582453e62863500e422fcab5bd9e8cce2b36239c3d3f1669f6891adf98",
+        "src/client.ts": "67e36e42d5dc8bbdd80ddc28af7c9bc163f85b73efd9641552943196def73850",
         "src/events.ts": "461177330c93685b07937ab2d5577ad4a29c4214690659ae877b8e2a49cbd752",
         "src/platform/browser.ts": "2baa5d323afc792e1e32a9172f21777888170b0b2ae916320d4098d82f28f430",
         "src/platform/node.ts": "6ae7cbe8ac8e77c88c021e781c9ad56277f587373b9bbff904f2d17fea013ecf",
@@ -142,7 +142,7 @@
     },
     "conversation": {
       "implementation": {
-        "src/client.ts": "1e3a58582453e62863500e422fcab5bd9e8cce2b36239c3d3f1669f6891adf98",
+        "src/client.ts": "67e36e42d5dc8bbdd80ddc28af7c9bc163f85b73efd9641552943196def73850",
         "src/events.ts": "461177330c93685b07937ab2d5577ad4a29c4214690659ae877b8e2a49cbd752"
       },
       "reason": "carryConversation() and the client's per-session memory, run against the shared conversation vectors.",
@@ -174,7 +174,7 @@
     },
     "home-link": {
       "implementation": {
-        "src/client.ts": "1e3a58582453e62863500e422fcab5bd9e8cce2b36239c3d3f1669f6891adf98",
+        "src/client.ts": "67e36e42d5dc8bbdd80ddc28af7c9bc163f85b73efd9641552943196def73850",
         "src/errors.ts": "aef82b076e343205de6f3c5f6d713c21c3d7eaeda19d777f4c53233d421c367a",
         "src/events.ts": "461177330c93685b07937ab2d5577ad4a29c4214690659ae877b8e2a49cbd752",
         "src/home.ts": "8a83815a8ae578658908ff8c18edddc973bf20bd1428db3569a7ebbb32e0d308",
@@ -296,7 +296,7 @@
     },
     "mesh": {
       "implementation": {
-        "src/client.ts": "1e3a58582453e62863500e422fcab5bd9e8cce2b36239c3d3f1669f6891adf98",
+        "src/client.ts": "67e36e42d5dc8bbdd80ddc28af7c9bc163f85b73efd9641552943196def73850",
         "src/events.ts": "461177330c93685b07937ab2d5577ad4a29c4214690659ae877b8e2a49cbd752",
         "src/transport-core.ts": "c3e8a491545965f9e5b92e18f9e9882003328074415d04b751ea15d397f0b245"
       },
@@ -312,7 +312,7 @@
     },
     "refusal": {
       "implementation": {
-        "src/client.ts": "1e3a58582453e62863500e422fcab5bd9e8cce2b36239c3d3f1669f6891adf98",
+        "src/client.ts": "67e36e42d5dc8bbdd80ddc28af7c9bc163f85b73efd9641552943196def73850",
         "src/errors.ts": "aef82b076e343205de6f3c5f6d713c21c3d7eaeda19d777f4c53233d421c367a",
         "src/refusal.ts": "b691a17793e8e837e59fb7301f0dad20797e297e9104e59b80be4b5b08aca235",
         "src/session.ts": "c9d6076d7cc6ba4c0e33b1e598fc60e6a820057e98c98834f57e02ea28a2338b"
@@ -332,7 +332,7 @@
     },
     "runtime": {
       "implementation": {
-        "src/client.ts": "1e3a58582453e62863500e422fcab5bd9e8cce2b36239c3d3f1669f6891adf98",
+        "src/client.ts": "67e36e42d5dc8bbdd80ddc28af7c9bc163f85b73efd9641552943196def73850",
         "src/events.ts": "461177330c93685b07937ab2d5577ad4a29c4214690659ae877b8e2a49cbd752",
         "src/noise.ts": "859754e8db0a40f932d146eca48ec7e5f52f8444847f5b8396291473fda9fc26",
         "src/question.ts": "7c3ee3ccb21fb829cc4307853a0d9ae18a48f594cd2095ac7ed89e6e815a1baa",
@@ -349,7 +349,7 @@
         "test/question-over-a-dropped-link.test.ts": "356d854e8e07e48dfa43ecc0d750fbd356aca13f1d0ec91e2255b094cc45572e",
         "test/reply-claim-vectors.json": "303bc10666baafbc85e67d7a9dcd6e0fbb16a99e539aed6d829fb0f4744c96b8",
         "test/reply-claims.test.ts": "4952c6ec63cf0144cf87d8e20999e8e6a952576e2912b1d55fa41d25ca5742f4",
-        "test/sent-means-accepted.test.ts": "5124a39954008ba6aa0fecba4c30549c6388be19590896e1914d8fc39db5140d"
+        "test/sent-means-accepted.test.ts": "61173ed1d34686a36637f10ba7f7f47376e3fb0afd18ccc4563d42b0aee13ae6"
       },
       "vectors": {
         "reply-claim-vectors.json": "test/reply-claim-vectors.json"

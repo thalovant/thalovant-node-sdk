@@ -327,6 +327,37 @@ test("a reply whose link a move closes before the hub's verdict rejects", async 
   await run;
 });
 
+test("a reply whose link a move closed rejects on a client that has connected again", async (t) => {
+  const { hub, client: build } = await scene(t);
+  const client = build();
+  const { transport } = client as unknown as { transport: { emitBus(...args: unknown[]): Promise<void> } };
+  const emitBus = transport.emitBus.bind(transport);
+  let release = (): void => undefined;
+  const written = new Promise<void>((resolve) => { release = resolve; });
+  transport.emitBus = async (...args) => {
+    await emitBus(...args);
+    await written;
+  };
+  const session = new HubSession(async () => {
+    await client.connect(10_000);
+    return client;
+  }, { warm: false, settleSeconds: 0 });
+  t.after(() => session.close());
+  let address = "";
+  const moves = new Moves({ look: async () => address, clock: () => 0, lookMs: 20 });
+  const run = (session as unknown as { runWatching(moves: Moves): Promise<void> }).runWatching(moves);
+  while (!session.connected) await delay(5);
+  const reply = outcome(session.reply({ context: {} }, "test.answer"));
+  await hubRead(hub, 1);
+  address = "198.51.100.7";
+  while (hub.links.length < 2 || !session.connected) await delay(5);
+  release();
+  const error = await reply;
+  assert.ok(error instanceof ThalovantConnectionError, String(error));
+  await session.close();
+  await run;
+});
+
 test("closing the session while a reply waits ends the wait without an error", async (t) => {
   const { hub, client: build } = await scene(t);
   const session = new HubSession(async () => {

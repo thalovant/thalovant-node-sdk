@@ -20,7 +20,7 @@ Fixed after the automated review, each with a test that fails without it:
 - A dial that an old link's failed close stopped did not count for the next step: the first step came twice (`keepLink`).
 - An MQTT client that lost its connection while closing connected again and sent its "offline" then (`HiveMindMqttTransport.disconnect`).
 - `HubSession.reply()` that failed during a question rejected only when that question was done, and then dropped the link.
-- A reply still waiting for the hub's word resolved when a move closed its link. The session's own close counted as the caller's (`markGivenUp`, [`src/question.ts`](src/question.ts)).
+- A reply still waiting for the hub's word resolved when a move closed its link. The session's own close counted as the caller's (`markGivenUp`, [`src/question.ts`](src/question.ts)). It is counted at the close itself (`hangUps`, [`src/client.ts`](src/client.ts)), so the same client connecting again does not change what an older reply is told.
 
 ## 2026-12-25 - Fixed in 0.13.15: a question's time was counted in pieces, and a question already given up on could be sent
 

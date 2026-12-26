@@ -121,6 +121,8 @@ export class ThalovantClient {
   private linksProven = 0;
   /** Counts close() calls: each ends the questions waiting for a link. */
   private closes = 0;
+  /** Those of them that were the caller hanging up, and not a session letting go of a link. */
+  private hangUps = 0;
   /** Woken when close() is called: the sends waiting for the hub's verdict on their session. */
   private readonly closeWakers = new Set<() => void>();
   // Retain timed-out work until both its connect and cleanup settle. A later
@@ -271,6 +273,7 @@ export class ThalovantClient {
   /** Cancel pending connects and close within a caller budget (default 6000ms). */
   async close(timeoutMs?: number): Promise<void> {
     this.closes += 1;
+    if (!isGivenUp(this)) this.hangUps += 1;
     this.linkProof = 0;
     this.connected = false;
     this.lifecycleGeneration += 1;
@@ -389,7 +392,8 @@ export class ThalovantClient {
    */
   private async publish(write: () => Promise<void>, signal?: AbortSignal): Promise<void> {
     const verdict = this.transport.sessionVerdict?.();
-    const closes = this.closes;
+    // Counted, so that a later connection of this client changes nothing here.
+    const { closes, hangUps } = this;
     try {
       await write();
     } catch (error) {
@@ -408,7 +412,7 @@ export class ThalovantClient {
     if (!verdict || verdict.accepted) return;
     // The caller closed the client during the write: nobody was waiting yet
     // for that close to wake, so it is seen here.
-    if (this.closes !== closes && !verdict.settled && !isGivenUp(this)) return;
+    if (this.hangUps !== hangUps && !verdict.settled) return;
     await this.verdictSettled(verdict, signal);
     if (verdict.accepted) return;
     // The hub's verdict stands, whoever is closing the client meanwhile.
@@ -416,7 +420,7 @@ export class ThalovantClient {
     if (refusal) throw refusal;
     if (signal?.aborted) throw operationAbortedError();
     // The caller hung up while the hub had said nothing: not the hub's answer.
-    if (this.closes !== closes && !isGivenUp(this)) return;
+    if (this.hangUps !== hangUps) return;
     throw new ThalovantConnectionError(
       verdict.ended || this.closes !== closes
         ? "The hub link closed right after the handshake, before the hub had confirmed the session; the message may not have reached the hub."

@@ -12,6 +12,8 @@ Verification, on a laptop with Node 22 and in-process fakes only: `npm test` (12
 
 After the automated review: `src/session.ts` (`keepLink`, `drop`, `ensureOnce`, `reply`), `src/client.ts` (`publish`), `src/question.ts` (`markGivenUp`, `isGivenUp`), `src/transport-mqtt.ts` (`disconnect`), tests in `test/moves.test.ts` and `test/sent-means-accepted.test.ts`, and the notes: measured times instead of a promise, the hidden page, `finally` in the README example. What was fixed and what stays open is in `AUDIT.md`. Then `npm test`: 1244 tests, 1243 pass, 1 skipped. The two changed test files pass 10 times in a row. Of the six new tests, five fail on the code before; the sixth holds what `close()` already did. The freeze was not measured again.
 
+After the second review: `ThalovantClient.hangUps`, with one test that fails without it. `npm test`: 1245 tests, 1244 pass, 1 skipped.
+
 Transparency Report: AI model Claude Opus 5.6 (Claude Code). Actions: wrote the change, the tests and these notes. Oversight: task set by the owner; no line-by-line human review.
 
 ## 2026-12-25 - One question, one deadline
