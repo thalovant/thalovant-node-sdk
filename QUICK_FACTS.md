@@ -12,6 +12,7 @@
 | Package check | `npm pack --dry-run` |
 | Parity contract | `contracts/sdk-parity.json`, checked by the `SDK parity` workflow; newest acknowledged reference digest `ebc9e9832711` (a session follows a sleep and a new network); older digests stay listed |
 | Sleep, new network | `HubSession.run()` replaces its link after a new network or a sleep of more than about 20 s (`src/moves.ts`); measured on one computer: 1 to 3 s. In a browser: the `online` event, and a sleep of more than 80 s while the page is hidden |
+| Ping (Node, WebSocket) | after 20 s with nothing heard; no answer within 10 s ends the link (`keepAsking`, `src/platform/node.ts`, 0.13.17). Not in a browser |
 | Conformance record | `contracts/conformance-results.json`, written by `npm run record-conformance` |
 | Release | merge to `main`; `.github/workflows/auto-release.yml` publishes the version in `package.json` when no tag has it |
 

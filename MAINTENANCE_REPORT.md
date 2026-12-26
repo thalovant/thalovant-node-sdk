@@ -1,5 +1,15 @@
 # Maintenance report
 
+## 2026-12-26 - The WebSocket link pings its hub (Node)
+
+Why: a hub that vanished while the computer stayed put was found out only by a question that failed. The Python, Rust and Kotlin SDKs already ping.
+
+Changed: `src/platform/node.ts` (`PING_MS`, `keepAsking`), `test/ping.test.ts` (new). The times are those of the Python SDK (`WSS_HEARTBEAT_SECONDS`). No version change: the release workflow sets it on merge.
+
+Verification, on loopback hubs with shortened times only: `npm run build`, the whole test suite, `check-sdk-parity.py --consumer thalovant-node-sdk`. The seven new tests pass 3 times in a row, and each part switched off (the ping, the give-up, what counts as heard, the turn for the answer) makes one fail. They caught one fault while this was written: listening before the link was open took the hub's first message.
+
+Transparency Report: AI model Claude Opus 5.6 (Claude Code). Actions: wrote the change, the tests and these notes. Oversight: task set by the owner; no line-by-line human review.
+
 ## 2026-12-26 - Python reference ebc9e9832711 recorded, no code change
 
 Why: the second review of thalovant-python-sdk #139 changed its session code, so its reference moved from `48d83eb3103d`, which was never released, to `ebc9e9832711`. The two changes are the close of an old link, which `close()` now cancels itself, and a handler that is unsubscribed while an old link still closes. Neither is needed here: `HubSession.drop` closes the bindings of a link before it lets go of it, and there is no close to cancel in JavaScript: each transport bounds its own.

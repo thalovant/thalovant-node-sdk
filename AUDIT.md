@@ -1,10 +1,19 @@
 # Audit
 
+## 2026-12-26 - Fixed on Node: a hub that is gone without a word kept its link
+
+A hub that lost its power, or a router that forgot the connection, was found out when a question went unanswered. On Node the WebSocket link now pings after 20 seconds of silence and ends when nothing comes back within 10 (`keepAsking`, [`src/platform/node.ts`](src/platform/node.ts); [`test/ping.test.ts`](test/ping.test.ts)). Known limits:
+
+- **Browsers.** A page cannot send a ping, so nothing changes there (see `SUGGESTIONS.md`).
+- **A long upload on a slow line.** The hub's answer cannot come before the hub has read what was written ahead of the ping. If that takes more than 10 seconds and the hub says nothing meanwhile, a sound link is dropped. The Python SDK has the same limit. Read, not measured.
+- Only the WebSocket link pings. MQTT has its own keep-alive, and HTTPS polling asks the hub all the time.
+- Tried on loopback hubs with shortened times, not on a hub that lost its power.
+
 ## 2026-12-26 - A session follows a sleep and a new network; what it does not notice
 
 `HubSession.run()` replaces its link when the computer moved ([`src/moves.ts`](src/moves.ts), `keepLink` and `leaveBehind` in [`src/session.ts`](src/session.ts), [`test/moves.test.ts`](test/moves.test.ts)). Known limits:
 
-- A session nobody runs is not watched, and a sleep of less than 20 seconds on the same network is not seen. The Python SDK pings its hub every 20 seconds and finds a dead link by that; this SDK does not (see `SUGGESTIONS.md`).
+- A session nobody runs is not watched, and a sleep of less than 20 seconds on the same network is not seen. On Node, a link that such a sleep broke is found out by the ping since 0.13.17 (see above).
 - A temporary IPv6 address that is renewed, or a VPN that starts, replaces a link that may still have worked. So does a clock put forward by more than 20 seconds. It costs one reconnection, never a question.
 - In a browser only the `online` event tells of a new network. A change from one network to the other without a moment offline is not seen. A hidden page needs a sleep of more than 80 seconds, because its timers may run once a minute (`timersHeldBack`, [`src/platform/browser.ts`](src/platform/browser.ts)).
 - HTTPS polling and MQTT say goodbye to the hub when they close. On a dead network that takes seconds. It holds up no dial, but `HubSession.close()` waits for it. A real change of network was not tried with either of them.

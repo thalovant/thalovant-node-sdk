@@ -17,6 +17,7 @@ import { accessSync, constants as fsConstants } from "node:fs";
 import { chmod, mkdir, open, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import type { Duplex } from "node:stream";
 import { inflateSync } from "node:zlib";
 import WebSocket from "ws";
 import { parse as parseYaml } from "yaml";
@@ -31,6 +32,12 @@ const AUTH_TAG_SIZE = 16;
  * the process alive meanwhile.
  */
 const CLOSE_ANSWER_MS = 2_000;
+/**
+ * The ping of the Python SDK (`WSS_HEARTBEAT_SECONDS`), in milliseconds: after
+ * `after` with nothing heard from the hub it is asked for a sign of life, and
+ * after `wait` without one the link is over. Tests shorten them.
+ */
+export const PING_MS = { after: 20_000, wait: 10_000 };
 
 export const isBrowserPlatform = false;
 
@@ -84,6 +91,8 @@ class NodePlatformWebSocket implements PlatformWebSocket {
 
   constructor(readonly url: string) {
     this.socket = new WebSocket(url);
+    // Not before "open": the hub's first bytes would go to that listener alone.
+    this.socket.once("upgrade", response => this.socket.once("open", () => keepAsking(this.socket, response.socket)));
   }
 
   get isOpen(): boolean {
@@ -123,6 +132,33 @@ class NodePlatformWebSocket implements PlatformWebSocket {
   terminate(): void {
     this.socket.terminate();
   }
+}
+
+/**
+ * Ping the hub whenever it has been silent for a while, and cut the link when
+ * nothing at all comes back: it then ends as one the hub dropped. `wire` is the
+ * connection under `socket`, for part of a long message is a sign of life too.
+ */
+function keepAsking(socket: WebSocket, wire: Duplex): void {
+  const { after, wait } = PING_MS;
+  let heard = performance.now();
+  let timer: NodeJS.Timeout;
+  const then = (step: () => void, ms: number) => { timer = setTimeout(step, ms).unref(); };
+  const look = () => {
+    const left = heard + after - performance.now();
+    if (left > 0) return then(look, left);
+    const asked = performance.now();
+    socket.ping();
+    // A program that kept the event loop busy meanwhile has read nothing. The
+    // timers come before the sockets there, so the answer gets its turn first.
+    then(() => setImmediate(() => {
+      if (heard > asked) look();
+      else socket.terminate();
+    }), wait);
+  };
+  wire.on("data", () => { heard = performance.now(); });
+  socket.once("close", () => clearTimeout(timer));
+  look();
 }
 
 function normalizeWsData(data: WebSocket.RawData): string | Uint8Array {

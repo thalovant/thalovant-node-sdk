@@ -6,11 +6,11 @@
 - **Proposal:** an `intercom-vectors.json` in the Python reference (validation and error-kind cases), claimed by the capability.
 - **Impact:** low effort; one more file for every consumer.
 
-## Ping the hub, as the Python SDK does
+## Notice a hub that is gone, in a browser
 
-- **Problem:** the WebSocket link sends no ping (`NodePlatformWebSocket`, `src/platform/node.ts`). A hub that vanishes without a close is found out when the next question goes unanswered; until then `HubSession.connected` says true and events are lost. `HubSession.run()` covers a sleep and a new network of this computer, not a router that restarts or a hub that loses its power.
-- **Proposal:** ping every 20 seconds and drop the link when nothing came back, as `WSS_HEARTBEAT_SECONDS` does in the Python SDK. A page cannot send one, so there it needs a message the hub answers.
-- **Impact:** medium; a dead link is found within about half a minute whatever killed it.
+- **Problem:** a page cannot send a WebSocket ping (`src/platform/browser.ts`). There a hub that vanishes without a close is found out when the next question goes unanswered. On Node the link pings since 0.13.17.
+- **Proposal:** a message that every hub answers, which the platform contracts must name first.
+- **Impact:** medium; browsers only.
 
 ## Follow the network in a browser that never goes offline
 

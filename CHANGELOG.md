@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.13.17 — Unreleased
+
+**On Node, a hub that is gone without a word is noticed within about half a minute.** When a hub lost its power or a router forgot the connection, `HubSession.connected` went on saying true, and what was sent meanwhile was lost, until a question went unanswered.
+
+- The WebSocket link asks the hub for a sign of life (a ping) after 20 seconds with nothing heard. If nothing at all comes back within 10 seconds, the link ends like one the hub dropped: waiting calls reject, and `HubSession.run()` dials again.
+- Nothing to change in your code, and no setting. Your hub sees one small frame every 20 seconds on a quiet link.
+- A program that keeps the event loop busy does not lose its link by it.
+- An upload that keeps a slow line busy for more than 10 seconds can: see `AUDIT.md`.
+- **Not in a browser:** a page cannot send a ping. MQTT and HTTPS polling are unchanged.
+
+Tests: `test/ping.test.ts`.
+
 ## 0.13.16 — Unreleased
 
 **`HubSession.run()` connects again as soon as the computer wakes up or changes network.** The link is gone then, but nothing says so: it was found out when the next question went unanswered, and what the hub said meanwhile was lost. In tests on one computer a new link took 1 to 3 seconds after a new network, and about one after a sleep. A question under way is not cut; the link is replaced after it. With no link, a wait between attempts ends at once.
