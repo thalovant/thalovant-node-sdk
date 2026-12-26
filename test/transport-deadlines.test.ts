@@ -24,6 +24,7 @@ async function tick(t: TestContext, ms: number): Promise<void> {
 /** Withhold one broker acknowledgement while earlier steps consume the budget. */
 class DelayedBroker extends EventEmitter {
   connected = true;
+  readonly options: IClientOptions = {};
   publishes: string[] = [];
   /** Choose which session step remains pending until the transport times out. */
   constructor(readonly stall: "subscribe" | "admission" | "handshake" | "online") { super(); }

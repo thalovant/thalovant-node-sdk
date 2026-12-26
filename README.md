@@ -546,19 +546,23 @@ arrive as a plain `ThalovantApiError` with `code` set.
 ## A session that stays connected
 
 `HubSession.run()` keeps a link to the hub until `close()`. It connects again after a drop, waits
-longer after each failed attempt, and follows the computer: after a sleep of more than 20 seconds
-or on a new network it replaces the link within about 3 seconds, once a question under way is done.
-A shorter sleep on the same network is not noticed. In a
-web page, the browser's `online` event stands for a new network.
+longer after each failed attempt, and follows the computer: after a sleep of more than about 20
+seconds or on a new network it replaces the link, once a question under way is done. In tests on one
+computer that took 1 to 3 seconds; a real network can take longer. A shorter sleep on the same
+network may go unnoticed. In a web page, the browser's `online` event stands for a new network, and
+in a hidden page only a sleep of more than about 80 seconds counts.
 
 ```ts
 import { HubSession } from "@thalovant/sdk";
 
 const session = HubSession.forIdentity(identity, { warm: false });
 const running = session.run();   // rejects when the hub refuses for good
-const answer = await session.ask("Will it rain today?");
-await session.close();
-await running;
+try {
+  const answer = await session.ask("Will it rain today?");
+} finally {
+  await session.close();
+  await running;
+}
 ```
 
 ## Documentation

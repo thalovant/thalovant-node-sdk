@@ -11,7 +11,7 @@
 | Tests | `npm test` (builds with `tsc`, then `node --test dist/test/*.test.js`) |
 | Package check | `npm pack --dry-run` |
 | Parity contract | `contracts/sdk-parity.json`, checked by the `SDK parity` workflow; newest acknowledged reference digest `526244e701c4` (a session follows a sleep and a new network); older digests stay listed |
-| Sleep, new network | `HubSession.run()` replaces its link: 1 to 3 s after a new network, about 1 s after a sleep of more than 20 s (`src/moves.ts`). In a browser: the `online` event, and a sleep of more than 80 s while the page is hidden |
+| Sleep, new network | `HubSession.run()` replaces its link after a new network or a sleep of more than about 20 s (`src/moves.ts`); measured on one computer: 1 to 3 s. In a browser: the `online` event, and a sleep of more than 80 s while the page is hidden |
 | Conformance record | `contracts/conformance-results.json`, written by `npm run record-conformance` |
 | Release | merge to `main`; `.github/workflows/auto-release.yml` publishes the version in `package.json` when no tag has it |
 

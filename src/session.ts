@@ -1,4 +1,4 @@
-import { NOT_BACK_IN_TIME, QuestionWait, handWindow, isUnsent, worthWaitingFor } from "./question.js";
+import { NOT_BACK_IN_TIME, QuestionWait, handWindow, isUnsent, markGivenUp, worthWaitingFor } from "./question.js";
 import {
   ThalovantClient,
   ThalovantSubscription,
@@ -296,6 +296,7 @@ export class HubSession {
     if (this.client) {
       this.retired = this.client;
       this.client = undefined;
+      if (!this.closed) markGivenUp(this.retired);
       this.setState(false);
     }
     for (const entry of this.subscriptions.values()) {
@@ -342,6 +343,7 @@ export class HubSession {
       let fresh: HubSessionClient | undefined;
       try {
         fresh = await this.connect();
+        markGivenUp(fresh, false);
         if (this.closed)
           throw new ThalovantConnectionError("Hub session is closed");
         for (const entry of this.subscriptions.values())
@@ -511,7 +513,9 @@ export class HubSession {
    * Answer a message the hub sent, back along the route it came: the client's
    * `reply()` (see `ThalovantClient.reply`). A reply on a live link goes out at
    * once rather than behind a call in progress, since a hub waits for it on a
-   * clock of its own; with no live link it connects first. Never replayed.
+   * clock of its own; with no live link it connects first. Never replayed. One
+   * that fails beside such a call leaves the link to it. When `run()` gives up
+   * the link before the hub is known to have the reply, it rejects.
    */
   async reply(
     event: ThalovantEvent | BusPayload | { context?: EventContext | null },
@@ -548,7 +552,7 @@ export class HubSession {
     try {
       await send(client as ReplyingClient);
     } catch (error) {
-      if (!(error instanceof ThalovantRuntimeError) && !withdrawn(error))
+      if (!this.active && !(error instanceof ThalovantRuntimeError) && !withdrawn(error))
         await this.exclusive(async () => {
           if (this.client === client) await this.drop();
         });
@@ -624,7 +628,10 @@ export class HubSession {
         if (decision.action === "give_up") throw failure;
         // An old client that would not close failed the attempt before the
         // session's ladder could count it.
-        if (decision.action === "retry" && this.nextRetry === retryBefore) this.nextRetry = this.clock() + decision.waitSeconds;
+        if (decision.action === "retry" && this.nextRetry === retryBefore) {
+          this.nextRetry = this.clock() + decision.waitSeconds;
+          this.wait = this.policy.nextWait(this.wait);
+        }
       }
       if (this.closed) break;
       const held = this.client;

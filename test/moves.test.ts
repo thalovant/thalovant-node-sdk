@@ -12,9 +12,11 @@ import { connect as dialTcp, createServer, type AddressInfo, type Socket } from 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { afterEach } from "node:test";
+import { connect as connectMqtt } from "mqtt";
 import { WebSocketServer } from "ws";
 
 import {
+  HiveMindMqttTransport,
   HubSession,
   HubSessionPolicy,
   LinkSupervisor,
@@ -26,6 +28,7 @@ import {
 } from "../src/index.js";
 import { Moves } from "../src/moves.js";
 import { ownAddresses } from "../src/platform/node.js";
+import { MqttBroker } from "./carrier-hub.js";
 import { createV3HubPeer } from "./v3-hub.js";
 
 const LOOK_MS = 20;
@@ -33,6 +36,13 @@ const LOOK_MS = 20;
 const SLOW = new HubSessionPolicy(30, 120, 60, 30);
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** `work`, for a test to fail rather than wait for ever. */
+function soon<T>(work: Promise<T>, timeoutMs = 3_000): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>;
+  const late = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("it took too long")), timeoutMs); });
+  return Promise.race([work, late]).finally(() => clearTimeout(timer));
+}
 
 async function eventually(condition: () => boolean, timeoutMs = 5_000): Promise<void> {
   const deadline = performance.now() + timeoutMs;
@@ -307,6 +317,25 @@ test("a dropped link that fails to close leaves run() on the ladder", async () =
   await ended(session, run);
 });
 
+test("a dial that an old link's failed close stopped is a step of the ladder", async () => {
+  const { session, built, tries } = building({
+    policy: new HubSessionPolicy(0.2, 10, 0.02, 10),
+    dial: async (attempt) => { if (attempt === 2) throw new ThalovantConnectionError("no way out"); },
+  });
+  const run = running(session, new Computer().moves());
+  await eventually(() => session.connected);
+  // The drop closes it, and the first dial closes it again.
+  built[0].closing = async () => {
+    if (built[0].closes < 3) throw new Error("no way out");
+  };
+  built[0].phase = "closed";
+  await eventually(() => built.length === 2 && session.connected);
+  assert.equal(tries.length, 3);
+  const step = tries[2] - tries[1];
+  assert.ok(step >= 390 && step < 790, `the second step took ${step} ms`);
+  await ended(session, run);
+});
+
 test("close() ends the loop at once, a question under way or not, and nothing looks any more", async () => {
   const computer = new Computer();
   const { session, built } = building();
@@ -394,6 +423,58 @@ test("looking up the way out never fails, and leaves no socket", async (t) => {
     }
   }
   assert.equal(closed, sockets.length);
+});
+
+test("an MQTT client that leaves does not come back to say it is offline", async (t) => {
+  // It loses its connection on the way out, by when a newer link may be "online".
+  let connections = 0;
+  let published = 0;
+  const broker = createServer((socket) => {
+    connections += 1;
+    socket.on("error", () => {});
+    socket.on("data", (bytes) => {
+      if (bytes[0] >> 4 === 1) socket.write(Uint8Array.of(0x20, 2, 0, 0)); // CONNECT: CONNACK
+      if (bytes[0] >> 4 !== 3) return;
+      published += 1;
+      socket.destroy();
+    });
+  });
+  broker.listen(0, "127.0.0.1");
+  await once(broker, "listening");
+  const client = connectMqtt(`mqtt://127.0.0.1:${(broker.address() as AddressInfo).port}`, { clean: true, reconnectPeriod: LOOK_MS });
+  t.after(() => {
+    client.end(true);
+    broker.close();
+  });
+  await new Promise<void>((resolve) => { client.once("connect", () => resolve()); });
+  const transport = new HiveMindMqttTransport(new MqttBroker().identity());
+  (transport as unknown as { client: typeof client }).client = client;
+  await soon(transport.disconnect());
+  await sleep(LOOK_MS * 10);
+  assert.deepEqual([connections, published], [1, 1]);
+});
+
+test("an MQTT client that has no connection leaves without a word", async (t) => {
+  let connections = 0;
+  const broker = createServer((socket) => {
+    connections += 1;
+    socket.on("error", () => {});
+    socket.once("data", () => { socket.write(Uint8Array.of(0x20, 2, 0, 0)); });
+    if (connections === 1) setTimeout(() => socket.destroy(), LOOK_MS);
+  });
+  broker.listen(0, "127.0.0.1");
+  await once(broker, "listening");
+  const client = connectMqtt(`mqtt://127.0.0.1:${(broker.address() as AddressInfo).port}`, { clean: true, reconnectPeriod: LOOK_MS * 5 });
+  t.after(() => {
+    client.end(true);
+    broker.close();
+  });
+  await new Promise<void>((resolve) => { client.once("offline", () => resolve()); });
+  const transport = new HiveMindMqttTransport(new MqttBroker().identity());
+  (transport as unknown as { client: typeof client }).client = client;
+  await soon(transport.disconnect());
+  await sleep(LOOK_MS * 10);
+  assert.equal(connections, 1);
 });
 
 /** Forwards TCP to `port`; `silence()` leaves every open connection open and forwards nothing on it. */

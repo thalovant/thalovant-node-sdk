@@ -17,6 +17,7 @@
  */
 import { randomBytes } from "node:crypto";
 import { EventEmitter } from "node:events";
+import type { IClientOptions } from "mqtt";
 
 import { utf8Decode, utf8Encode } from "../src/bytes.js";
 import {
@@ -229,6 +230,7 @@ export class MqttBroker {
 
 class FakeMqttClient extends EventEmitter {
   connected = true;
+  readonly options: IClientOptions = {};
 
   constructor(private readonly broker: MqttBroker) {
     super();

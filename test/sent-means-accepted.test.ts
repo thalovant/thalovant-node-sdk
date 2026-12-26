@@ -39,6 +39,7 @@ import {
   type TransportHealth,
 } from "../src/index.js";
 import { hexToBytes } from "../src/bytes.js";
+import { Moves } from "../src/moves.js";
 import { NotSentError } from "../src/question.js";
 import { SessionVerdict, VERDICT_WAIT_LIMIT_MS } from "../src/transport-core.js";
 import { httpsHub, MqttBroker } from "./carrier-hub.js";
@@ -272,6 +273,73 @@ for (const code of [1008, undefined]) {
     assert.deepEqual(hub.messages(), ["test.event", "test.answer"]);
   });
 }
+
+/** A session on a real client, with a question under way that the hub has read. */
+async function asking(t: test.TestContext): Promise<{ session: HubSession; hub: FakeHub; withdraw(): Promise<void> }> {
+  const { hub, client: build } = await scene(t);
+  const session = new HubSession(async () => {
+    const client = build();
+    await client.connect(10_000);
+    return client;
+  }, { warm: false, settleSeconds: 0 });
+  const controller = new AbortController();
+  const question = outcome(session.ask("one", { timeoutMs: 20_000, signal: controller.signal }));
+  const withdraw = async (): Promise<void> => {
+    controller.abort();
+    await question;
+  };
+  t.after(async () => {
+    await withdraw();
+    await session.close();
+  });
+  while (hub.messages().length < 1) await delay(5);
+  return { session, hub, withdraw };
+}
+
+test("a reply that cannot be encoded fails at once and leaves the link to the question", async (t) => {
+  const { session, hub } = await asking(t);
+  const reply = outcome(session.reply({ context: {} }, "test.answer", { value: 1n }));
+  assert.ok(await Promise.race([reply, delay(2_000)]) instanceof TypeError);
+  assert.ok(session.connected);
+  assert.equal(await outcome(session.reply({ context: {} }, "test.answer", { value: 1 })), "returned");
+  assert.deepEqual(await hubRead(hub, 2), ["recognizer_loop:utterance", "test.answer"]);
+  assert.equal(hub.links.length, 1);
+});
+
+test("a reply whose link a move closes before the hub's verdict rejects", async (t) => {
+  const { hub, client: build } = await scene(t);
+  const session = new HubSession(async () => {
+    const client = build();
+    await client.connect(10_000);
+    return client;
+  }, { warm: false, settleSeconds: 0 });
+  t.after(() => session.close());
+  let address = "";
+  const moves = new Moves({ look: async () => address, clock: () => 0, lookMs: 20 });
+  const run = (session as unknown as { runWatching(moves: Moves): Promise<void> }).runWatching(moves);
+  while (!session.connected) await delay(5);
+  const reply = outcome(session.reply({ context: {} }, "test.answer"));
+  await hubRead(hub, 1);
+  address = "198.51.100.7";
+  const error = await reply;
+  assert.ok(error instanceof ThalovantConnectionError, String(error));
+  await session.close();
+  await run;
+});
+
+test("closing the session while a reply waits ends the wait without an error", async (t) => {
+  const { hub, client: build } = await scene(t);
+  const session = new HubSession(async () => {
+    const client = build();
+    await client.connect(10_000);
+    return client;
+  }, { warm: false });
+  await session.warm();
+  const reply = outcome(session.reply({ context: {} }, "test.answer"));
+  await hubRead(hub, 1);
+  await session.close();
+  assert.equal(await reply, "returned");
+});
 
 /** A WebSocket transport whose next writes wait, so a close can win the race against them. */
 class HeldWrites extends HiveMindWSSTransport {

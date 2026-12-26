@@ -9,9 +9,18 @@
 - In a browser only the `online` event tells of a new network. A change from one network to the other without a moment offline is not seen. A hidden page needs a sleep of more than 80 seconds, because its timers may run once a minute (`timersHeldBack`, [`src/platform/browser.ts`](src/platform/browser.ts)).
 - HTTPS polling and MQTT say goodbye to the hub when they close. On a dead network that takes seconds. It holds up no dial, but `HubSession.close()` waits for it. A real change of network was not tried with either of them.
 - An old client whose close failed is kept until `HubSession.close()`, which tries again.
-- `HubSession.reply()` that fails during a question rejects only when that question is done: it waits its turn to drop the link (seen by reading, not changed).
+- **MQTT status.** The broker publishes the old connection's will, a retained "offline", when it finds that connection dead: up to 90 seconds later (`keepalive: 60`, [`src/transport-mqtt.ts`](src/transport-mqtt.ts)). That can replace the new link's "online" while the new link is up. Read, not tried on a broker. A client id that stays the same would let the broker end the old connection first.
+- **HTTPS polling.** The hub knows the old and the new link by the same access key. When the old `/disconnect` takes more than 250 ms, the new link is asked for before the old one is given back: the hub can refuse it until then, and a late `/disconnect` could end the new one. Read, not tried on a hub.
+- `HubSession.reply()` sent while the session is still dialling for a question waits for that question (seen by reading, not changed).
 
 Fixed on the way: a drop whose close failed ended `run()` with that error, and a client that would not close would have been retried without a pause. Both follow the retry ladder now (test "a dropped link that fails to close leaves run() on the ladder"). A WebSocket closed on a dead network kept the process alive for up to 30 seconds; it is cut after 2 (`NodePlatformWebSocket.close`, [`src/platform/node.ts`](src/platform/node.ts)).
+
+Fixed after the automated review, each with a test that fails without it:
+
+- A dial that an old link's failed close stopped did not count for the next step: the first step came twice (`keepLink`).
+- An MQTT client that lost its connection while closing connected again and sent its "offline" then (`HiveMindMqttTransport.disconnect`).
+- `HubSession.reply()` that failed during a question rejected only when that question was done, and then dropped the link.
+- A reply still waiting for the hub's word resolved when a move closed its link. The session's own close counted as the caller's (`markGivenUp`, [`src/question.ts`](src/question.ts)).
 
 ## 2026-12-25 - Fixed in 0.13.15: a question's time was counted in pieces, and a question already given up on could be sent
 

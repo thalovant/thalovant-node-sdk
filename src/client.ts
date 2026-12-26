@@ -5,6 +5,7 @@ import {
   QuestionSend,
   QuestionWait,
   handedWindow,
+  isGivenUp,
   markUnsent,
   worthWaitingFor,
   type QuestionSendOptions,
@@ -407,7 +408,7 @@ export class ThalovantClient {
     if (!verdict || verdict.accepted) return;
     // The caller closed the client during the write: nobody was waiting yet
     // for that close to wake, so it is seen here.
-    if (this.closes !== closes && !verdict.settled) return;
+    if (this.closes !== closes && !verdict.settled && !isGivenUp(this)) return;
     await this.verdictSettled(verdict, signal);
     if (verdict.accepted) return;
     // The hub's verdict stands, whoever is closing the client meanwhile.
@@ -415,9 +416,9 @@ export class ThalovantClient {
     if (refusal) throw refusal;
     if (signal?.aborted) throw operationAbortedError();
     // The caller hung up while the hub had said nothing: not the hub's answer.
-    if (this.closes !== closes) return;
+    if (this.closes !== closes && !isGivenUp(this)) return;
     throw new ThalovantConnectionError(
-      verdict.ended
+      verdict.ended || this.closes !== closes
         ? "The hub link closed right after the handshake, before the hub had confirmed the session; the message may not have reached the hub."
         : "The hub did not confirm the session in time; the message may not have reached the hub.",
     );

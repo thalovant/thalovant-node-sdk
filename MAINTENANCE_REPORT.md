@@ -10,6 +10,8 @@ The parity record adds Python reference `526244e701c4`. No version change: the r
 
 Verification, on a laptop with Node 22 and in-process fakes only: `npm test` (1238 tests: 1237 pass, 1 skipped), `npm pack --dry-run`, `npm audit`, `check-sdk-parity.py --consumer thalovant-node-sdk`. The new tests pass 10 times in a row, and 11 of them fail when a move is never told. A process with a session was frozen for 25 seconds, four times: a new link 0.8 s after it woke up, of which 0.75 s is the settle window. With the old connection gone silent behind a proxy, the new link was up 0.9 to 2.5 s after the move (six runs).
 
+After the automated review: `src/session.ts` (`keepLink`, `drop`, `ensureOnce`, `reply`), `src/client.ts` (`publish`), `src/question.ts` (`markGivenUp`, `isGivenUp`), `src/transport-mqtt.ts` (`disconnect`), tests in `test/moves.test.ts` and `test/sent-means-accepted.test.ts`, and the notes: measured times instead of a promise, the hidden page, `finally` in the README example. What was fixed and what stays open is in `AUDIT.md`. Then `npm test`: 1244 tests, 1243 pass, 1 skipped. The two changed test files pass 10 times in a row. Of the six new tests, five fail on the code before; the sixth holds what `close()` already did. The freeze was not measured again.
+
 Transparency Report: AI model Claude Opus 5.6 (Claude Code). Actions: wrote the change, the tests and these notes. Oversight: task set by the owner; no line-by-line human review.
 
 ## 2026-12-25 - One question, one deadline
