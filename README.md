@@ -548,9 +548,10 @@ arrive as a plain `ThalovantApiError` with `code` set.
 `HubSession.run()` keeps a link to the hub until `close()`. It connects again after a drop, waits
 longer after each failed attempt, and follows the computer: after a sleep of more than about 20
 seconds or on a new network it replaces the link, once a question under way is done. In tests on one
-computer that took 1 to 3 seconds; a real network can take longer. A shorter sleep on the same
-network may go unnoticed. In a web page, the browser's `online` event stands for a new network, and
-in a hidden page only a sleep of more than about 80 seconds counts.
+computer that took 1 to 3 seconds; a real network can take longer. On Node, a hub that is gone
+without a word is noticed within about half a minute (WebSocket). A web page cannot ask the hub for a
+sign of life: there it takes a question that goes unanswered. In a web page, the browser's `online`
+event stands for a new network, and in a hidden page only a sleep of more than about 80 seconds counts.
 
 ```ts
 import { HubSession } from "@thalovant/sdk";

@@ -18,6 +18,9 @@ If the link was up and drops, `ThalovantClient.ask()` (`src/client.ts`, `src/que
 **What happens when the computer sleeps or changes network?**
 `HubSession.run()` replaces the link after a new network, or after a sleep of more than about 20 seconds (about 80 in a hidden web page, whose timers the browser holds back). In tests on one computer that took 1 to 3 seconds; a real network can take longer. It waits for a question under way to end first. A question already sent is left to its own timeout and is never sent again. A session nobody runs is not watched. Code: `src/moves.ts`, `HubSession.keepLink` and `HubSession.leaveBehind` (`src/session.ts`); tests: `test/moves.test.ts`.
 
+**What if the hub disappears while my computer stays where it is?**
+On Node, the WebSocket link asks the hub for a sign of life after 20 seconds of silence, and ends when nothing comes back within 10 (0.13.17 and later). `HubSession.run()` then dials again; without it, the next call finds the link closed. A web page cannot ask: there the next question that goes unanswered tells. Code: `keepAsking` (`src/platform/node.ts`); tests: `test/ping.test.ts`.
+
 **Why is `error.detail` set for an intercom refusal, and where does `error.fields` come from?**
 `detail` is the body's `detail` string, else the `detail` string inside an object `detail`, else the body's `message`, else the `message` inside an object `detail` (a `detail` sentence wins). `fields` is the string entries of the body's `fields` list, even one that is empty, else of the list inside an object `detail`, else `[]`. Both follow thalovant-python-sdk 0.14.2 and the shared `api-error-vectors.json`.
 
