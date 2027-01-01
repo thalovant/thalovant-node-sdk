@@ -208,4 +208,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.plan.outputs.tag }}
-        run: gh workflow run publish.yml --ref main -f tag=latest -f auth=token -f release_tag="$TAG"
+        run: gh workflow run publish.yml --ref main -f tag=latest -f release_tag="$TAG"
