@@ -1,5 +1,17 @@
 # Maintenance report
 
+## 2027-01-01 - Trusted publishing is the only way to publish
+
+Why: the publish workflow still had a path that publishes with a stored token (security review of 2027-01-01, finding 9). The secret `NPM_TOKEN` was deleted on 2026-12-31; a release only worked because the missing secret read as empty and npm then used trusted publishing. The day someone stores a token again "to unblock a release", every build script in the job could read it.
+
+Changed: `.github/workflows/publish.yml`: the `auth` choice, the "Publish with npm token" step and `registry-url` are gone (with `registry-url`, setup-node writes an auth-token line into `.npmrc` and npm prefers a token over trusted publishing). `.github/workflows/auto-release.yml` no longer asks for the token method.
+
+Not changed: the trusted publisher on the registry (same workflow file and environment), the approval before the publish job.
+
+Verification: the workflow parses (checked on a cluster pod). Not run: Actions is off in this repository since 2026-12-31; the first release is the real test.
+
+Transparency Report: AI model Claude Fable 5.2 (Claude Code). Actions: removed the token path, wrote this entry. Oversight: pull request review.
+
 ## 2027-01-01 - The version commit is pushed by an app; main takes pull requests only
 
 Why: since 2027-01-01 every default branch of the organisation refuses a direct push (rule "pull request required", after the intruder's pushes of 2026-12-31). Auto Release pushed its version commit to `main` with the workflow token, so every release would have stopped at that push.
