@@ -166,7 +166,8 @@ const client = new ThalovantClient(identity, { protocol: "wss", allowCleartext: 
 
 `fromIdentityFile()`, `fromConfig()` and `fromEnv()` take the same option. For a `HubSession`, pass
 it in `client`: `HubSession.forIdentity(identity, { client: { allowCleartext: true } })`.
-`HubSession.run()` does not reject on this refusal; it keeps trying. `connect()` and `ask()` reject.
+The refusal is a `ThalovantCleartextRefusedError`, a kind of `ThalovantConnectionError`, with the
+`host`. `connect()`, `ask()` and `HubSession.run()` reject with it at once; nothing is retried.
 
 ## In a web page: where the key is kept
 
@@ -611,7 +612,7 @@ event stands for a new network, and in a hidden page only a sleep of more than a
 import { HubSession } from "@thalovant/sdk";
 
 const session = HubSession.forIdentity(identity, { warm: false });
-const running = session.run();   // rejects when the hub refuses for good
+const running = session.run();   // rejects when the hub, or its ws:// address, is refused for good
 try {
   const answer = await session.ask("Will it rain today?");
 } finally {

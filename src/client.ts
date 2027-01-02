@@ -150,7 +150,7 @@ export class ThalovantClient {
        * Let the WebSocket link use `ws://` to a hub that is not on this
        * computer. Off by default: the access key travels in the URL, so
        * without TLS anyone on the path reads it, and `connect()` rejects with
-       * a `ThalovantConnectionError` that names the host. `ws://` to
+       * a `ThalovantCleartextRefusedError` that names the host. `ws://` to
        * `localhost`, 127.0.0.0/8 and `::1` needs no opt-in; `wss://`, HTTPS
        * and MQTT are not affected, and a `transport` of your own decides for
        * itself. Set it only on a network you trust.

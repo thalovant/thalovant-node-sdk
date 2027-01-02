@@ -18,7 +18,18 @@ import { join } from "node:path";
 import test from "node:test";
 import { inspect } from "node:util";
 
-import { HubSession, ThalovantClient, ThalovantConnectionError, ThalovantIdentity } from "../src/index.js";
+import {
+  HubSession,
+  HubSessionPolicy,
+  ThalovantCleartextRefusedError,
+  ThalovantClient,
+  ThalovantConnectionError,
+  ThalovantHubRefusedError,
+  ThalovantIdentity,
+  ThalovantSubscription,
+  type HubSessionClient,
+} from "../src/index.js";
+import { worthWaitingFor } from "../src/question.js";
 import { HiveMindWSSTransport } from "../src/transport.js";
 
 /** Made up for these tests: each must stay out of every refusal. */
@@ -68,8 +79,12 @@ test("ws:// to another machine is refused by default, and the refusal names the 
   for (const master of ELSEWHERE) {
     const transport = new HiveMindWSSTransport(identityAt(master));
     assert.throws(() => transport.endpoint, (error: unknown) => {
-      assert.ok(error instanceof ThalovantConnectionError, `${master}: ${String(error)}`);
+      assert.ok(error instanceof ThalovantCleartextRefusedError, `${master}: ${String(error)}`);
+      // Still a connection error for code that catches those, and not the hub's refusal.
+      assert.ok(error instanceof ThalovantConnectionError);
+      assert.ok(!(error instanceof ThalovantHubRefusedError));
       assert.equal(error.message, refusalFor(master), master);
+      assert.equal(error.host, new URL(master).hostname.replace("[", "").replace("]", ""), master);
       return true;
     });
   }
@@ -190,7 +205,9 @@ test("a client refuses at connect(), before any socket and before any Noise stat
     for (const form of printedForms(error)) assert.ok(!form.includes(ACCESS_KEY), "a refusal shows a secret");
     return true;
   });
-  assert.equal(client.healthcheck().connected, false);
+  const health = client.healthcheck();
+  assert.equal(health.connected, false);
+  assert.equal(health.lastError, refusalFor(master), "the health does not say why");
   assert.deepEqual(await readdir(noiseStateDir), [], "a key was made for a link that was refused");
   // Once more: the refusal is the same each time, not a leftover state.
   await assert.rejects(client.connect(5_000), { message: refusalFor(master) });
@@ -216,6 +233,93 @@ test("the option reaches the transport from the constructor and from every facto
   for (const client of await build({ protocol: "wss", allowCleartext: true })) {
     assert.equal(new URL(transportOf(client).endpoint).hostname, "hub.example.test");
   }
+});
+
+/** A session that is held to the refusal: its identity, and a folder for its Noise state. */
+async function refusedSession(t: test.TestContext, options: { warm: boolean }): Promise<HubSession> {
+  const noiseStateDir = await mkdtemp(join(tmpdir(), "thalovant-cleartext-run-"));
+  t.after(() => rm(noiseStateDir, { recursive: true, force: true }));
+  const session = HubSession.forIdentity(identityAt("ws://hub.example.test:5678"), {
+    client: { protocol: "wss", noiseStateDir },
+    ...options,
+  });
+  t.after(() => session.close());
+  return session;
+}
+
+/** How `running` ended, or a failure when it has not within `ms`. */
+async function endedWithin(running: Promise<void>, ms: number): Promise<unknown> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => reject(new Error(`run() was still going after ${ms} ms`)), ms);
+  });
+  try {
+    return await Promise.race([running.then(() => undefined, (error: unknown) => error), late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+test("run() rejects with the refusal at once", async (t) => {
+  const session = await refusedSession(t, { warm: false });
+  const error = await endedWithin(session.run(), 5_000);
+  assert.ok(error instanceof ThalovantCleartextRefusedError, String(error));
+  assert.equal(error.host, "hub.example.test");
+  assert.equal(session.held, false);
+});
+
+test("run() does not wait out the retry that an earlier refused dial left", async (t) => {
+  // The default policy: 10 seconds before the next attempt.
+  const session = await refusedSession(t, { warm: true });
+  await session.warm();
+  assert.ok(session.retryAt > 0, "the warm-up dial was not made");
+  const error = await endedWithin(session.run(), 5_000);
+  assert.ok(error instanceof ThalovantCleartextRefusedError, String(error));
+});
+
+/** Short waits, so that a retry would show. */
+const QUICK = new HubSessionPolicy(0.01, 0.02, 0.05, 0.01, 60);
+
+test("run() dials a refused address once, and still retries any other connection error", async (t) => {
+  let attempts = 0;
+  const session = new HubSession(async () => {
+    attempts += 1;
+    if (attempts < 4) throw new ThalovantConnectionError("The network is down.");
+    throw new ThalovantCleartextRefusedError("hub.example.test");
+  }, { policy: QUICK, warm: false });
+  t.after(() => session.close());
+  const error = await endedWithin(session.run(), 5_000);
+  assert.ok(error instanceof ThalovantCleartextRefusedError, String(error));
+  assert.equal(attempts, 4);
+  await new Promise(resolve => setTimeout(resolve, 100));
+  assert.equal(attempts, 4, "the refused address was dialled again");
+});
+
+test("a question does not wait for a refused address, even on a session that had a link", async (t) => {
+  assert.equal(worthWaitingFor(new ThalovantCleartextRefusedError("hub.example.test")), false);
+  assert.equal(worthWaitingFor(new ThalovantConnectionError("The link dropped.")), true);
+
+  let phase = "ready";
+  let attempts = 0;
+  const client = {
+    connectionInfo: () => ({ phase }),
+    close: async () => undefined,
+    ask: async () => assert.fail("the question was sent"),
+    emit: async () => undefined,
+    on: () => new ThalovantSubscription(() => undefined),
+  } as unknown as HubSessionClient;
+  const session = new HubSession(async () => {
+    attempts += 1;
+    if (attempts === 1) return client;
+    throw new ThalovantCleartextRefusedError("hub.example.test");
+  }, { policy: QUICK, warm: false });
+  t.after(() => session.close());
+  await session.warm();
+  assert.equal(session.held, true);
+  phase = "closed";
+  await assert.rejects(session.ask("hello", { timeoutMs: 5_000 }), ThalovantCleartextRefusedError);
+  // A question that waited would have looked for the link again.
+  assert.equal(attempts, 2);
 });
 
 test("a session's question is told the same refusal", async (t) => {

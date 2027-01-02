@@ -5,6 +5,7 @@ import {
   type EventHandler,
 } from "./client.js";
 import {
+  ThalovantCleartextRefusedError,
   ThalovantClientKeyRejectedError,
   ThalovantConnectionError,
   ThalovantHubKeyChangedError,
@@ -121,6 +122,8 @@ export class HubSession {
     { name: string; handler: EventHandler; bound?: ThalovantSubscription }
   >();
   private nextRetry = 0;
+  /** The last dial was of an address the SDK refuses: `run()` does not wait for the ladder to say so. */
+  private addressRefused = false;
   private wait: number;
   private up = false;
   private readonly stateCallbacks = new Set<(up: boolean) => void>();
@@ -353,10 +356,12 @@ export class HubSession {
           throw new ThalovantConnectionError("Hub session is closed");
         this.client = fresh;
         this.linkProven = true;
+        this.addressRefused = false;
         this.nextRetry = 0;
         this.wait = this.policy.retrySeconds;
         this.setState(true);
       } catch (error) {
+        this.addressRefused = error instanceof ThalovantCleartextRefusedError;
         this.nextRetry = this.clock() + this.wait;
         this.wait = this.policy.nextWait(this.wait);
         if (fresh) {
@@ -573,7 +578,9 @@ export class HubSession {
    * it -- and then this rejects with {@link ThalovantHubRefusedError}. A hub
    * whose Noise key is not the pinned one ends it at once with
    * {@link ThalovantHubKeyChangedError}: retrying cannot change that. The
-   * decisions are {@link LinkSupervisor}'s.
+   * decisions are {@link LinkSupervisor}'s. So does a `ws://` address the SDK
+   * will not dial, with {@link ThalovantCleartextRefusedError}: that is the
+   * configuration, and no supervisor is asked.
    *
    * When the computer has slept or changed network, a held link is replaced
    * at once, but not under a question; and with no link, the next attempt is
@@ -607,7 +614,8 @@ export class HubSession {
           // A drop dials again at once: the ladder was reset when it came up.
           supervisor.after("dropped", this.clock());
         }
-        if (this.client || this.closed || this.clock() < this.nextRetry) return;
+        if (this.client || this.closed) return;
+        if (this.clock() < this.nextRetry && !this.addressRefused) return;
         // A change while dialling is seen afterwards.
         if (!this.dialing) moves.settle();
         retryBefore = this.nextRetry;
@@ -616,6 +624,8 @@ export class HubSession {
       });
       if (attempted) {
         await attempted;
+        // The address, not the network: the next dial is refused the same way.
+        if (failure instanceof ThalovantCleartextRefusedError) throw failure;
         // The session's own ladder (nextRetry) moves in step with the
         // supervisor's: both start at retrySeconds, double on each failed
         // attempt and reset when the link comes up.

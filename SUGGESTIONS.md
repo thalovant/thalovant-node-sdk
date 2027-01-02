@@ -1,11 +1,5 @@
 # Suggestions
 
-## Stop `HubSession.run()` on a refused `ws://` link
-
-- **Problem:** the refusal is a setting, and `run()` retries it for ever without a word (AUDIT.md, 2027-01-01). The Go SDK has the same gap.
-- **Proposal:** an error class of its own under `ThalovantConnectionError` and a `LinkOutcome` that gives up at once, added to the shared link-keeping vectors first.
-- **Impact:** small; every SDK.
-
 ## A browser key that no script can read
 
 - **Problem:** the Noise handshake needs the raw private key (`src/noise.ts`), so a page has to keep it where a script can reach it.

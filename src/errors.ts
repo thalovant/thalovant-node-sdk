@@ -87,6 +87,31 @@ export class ThalovantClientKeyRejectedError extends ThalovantHubRefusedError {
 export class ThalovantHubKeyChangedError extends ThalovantConnectionError {}
 
 /**
+ * A `ws://` hub address on another machine was not dialled: the access key
+ * travels in the URL, and without TLS anyone on the path reads it. Nothing was
+ * sent.
+ *
+ * A connection error, so code that catches {@link ThalovantConnectionError}
+ * still catches it, but one about the address, not the network: retrying
+ * changes nothing, so {@link HubSession.run} stops on it at once and a question
+ * does not wait for the link. Use a `wss://` address, or `allowCleartext: true`
+ * on a network you trust. `ws://` to `localhost`, 127.0.0.0/8 and `::1` is
+ * never refused.
+ */
+export class ThalovantCleartextRefusedError extends ThalovantConnectionError {
+  /** The host that was not dialled, an IPv6 one without brackets. Never the key, the port, the path or the query. */
+  readonly host: string;
+
+  constructor(host: string) {
+    super(
+      `Refusing ws:// to ${host}: the access key would travel unencrypted. ` +
+        "Use wss://, or set allowCleartext: true if you trust this network.",
+    );
+    this.host = host;
+  }
+}
+
+/**
  * A control-plane request failed.
  *
  * `statusCode` is the HTTP status when the API answered. Everything else the

@@ -6,14 +6,15 @@
 
 What may break for you:
 
-- **`ws://` to another machine.** `connect()` rejects with a `ThalovantConnectionError` before anything is sent: "Refusing ws:// to <host>: the access key would travel unencrypted. Use wss://, or set allowCleartext: true if you trust this network." The access key is part of the URL, so on `ws://` anyone on the path could read it. `localhost`, 127.0.0.0/8 and `::1` still work. Use `wss://`, or pass `allowCleartext: true` on a network you trust.
+- **`ws://` to another machine.** `connect()` rejects with `ThalovantCleartextRefusedError`, a kind of `ThalovantConnectionError`, before anything is sent: "Refusing ws:// to <host>: the access key would travel unencrypted. Use wss://, or set allowCleartext: true if you trust this network." The access key is part of the URL, so on `ws://` anyone on the path could read it. `localhost`, 127.0.0.0/8 and `::1` still work. Use `wss://`, or pass `allowCleartext: true` on a network you trust.
 - **Web pages must pair again after the tab closes.** The Noise private key and the keys derived from the password moved from `localStorage` to `sessionStorage`. A reload keeps them; a new tab has a new key, and the hub refuses it (`ThalovantClientKeyRejectedError`) until the connection is paired again. A page that must stay paired calls `setNoiseKeyPersistence("persistent")` before its first connect, which is the old behaviour: any script on the page's origin can then read the key.
 - **The old `localStorage` entry is removed** on the first connect. The tab that connects first takes that key over and goes on working; other tabs make their own. Set `"persistent"` before you ship this version if your users must stay paired: once removed, the entry is gone when that tab closes.
-- `HubSession.run()` reads the `ws://` refusal as a link that failed and tries again without end; it does not reject. `connect()` and `ask()` do. See `AUDIT.md`.
+- `HubSession.run()` rejects with that error at once, where it retries other connection errors, and a question does not wait for the link. A session warmed in the background says nothing until you call `run()` or `ask()`.
 
 New:
 
 - `allowCleartext` on the `ThalovantClient` constructor, `fromIdentityFile()`, `fromConfig()`, `fromEnv()` and `HiveMindWSSTransport`.
+- `ThalovantCleartextRefusedError`, with the `host` that was not dialled.
 - `setNoiseKeyPersistence("session" | "memory" | "persistent")`, `noiseKeyPersistence()` and the type `NoiseKeyPersistence`. Node accepts the call and keeps its key file.
 - `ThalovantControlPlane.getProfile()` and the type `AccountProfile`: the signed-in account, as the Python SDK's `get_profile()`.
 

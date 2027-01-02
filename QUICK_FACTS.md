@@ -20,10 +20,10 @@
 
 | Fact | Value |
 | :--- | :--- |
-| `ws://` | refused with `ThalovantConnectionError` unless the host is `localhost`, in 127.0.0.0/8 or `::1`; nothing is resolved; refused before the key is added to the URL |
+| `ws://` | refused with `ThalovantCleartextRefusedError` (a `ThalovantConnectionError`, with `host`) unless the host is `localhost`, in 127.0.0.0/8 or `::1`; nothing is resolved; refused before the key is added to the URL |
 | Opt-in | `allowCleartext: true` (default `false`) on `new ThalovantClient()`, `fromIdentityFile()`, `fromConfig()`, `fromEnv()`, `new HiveMindWSSTransport()` |
 | Not affected | `wss://`; HTTPS polling and MQTT already needed TLS |
-| `HubSession.run()` | keeps retrying the refusal (10 s, doubling to 120 s); `connect()` and `ask()` reject |
+| Retries | none: `connect()`, `ask()` and `HubSession.run()` reject with it at once |
 | Noise key and derived keys in a web page | `sessionStorage` by default; `setNoiseKeyPersistence("session" \| "memory" \| "persistent")`, read back with `noiseKeyPersistence()` |
 | Entries | `thalovant:noise:noise_key`, `thalovant:noise:noise_psks.json` (secret); `thalovant:noise:noise_pins.json` (public, always `localStorage`) |
 | Old `localStorage` key | moved out on the first connect, unless `"persistent"` |

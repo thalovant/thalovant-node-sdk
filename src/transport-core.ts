@@ -3,6 +3,7 @@ import { base64FromUtf8, base64ToBytes, bytesToBase64, bytesToHex, hexToBytes, u
 import { DEFAULT_USER_AGENT } from "./constants.js";
 import {
   ThalovantClientKeyRejectedError,
+  ThalovantCleartextRefusedError,
   ThalovantConnectionError,
   ThalovantHubKeyChangedError,
   ThalovantHubRefusedError,
@@ -1241,10 +1242,10 @@ export class HiveMindWSSTransport extends HiveMindHttpTransport {
    * The URL this transport dials, the access key in its query.
    *
    * Throws {@link ThalovantConnectionError} for an identity with no WSS
-   * endpoint, for one that is neither `ws://` nor `wss://`, and for `ws://` to
-   * a host that is not loopback unless the transport was built with
-   * `allowCleartext: true`. The refusal is made before the key is put in the
-   * URL, and names the host only.
+   * endpoint or for one that is neither `ws://` nor `wss://`, and
+   * {@link ThalovantCleartextRefusedError} for `ws://` to a host that is not
+   * loopback unless the transport was built with `allowCleartext: true`. The
+   * refusal is made before the key is put in the URL, and names the host only.
    */
   get endpoint(): string {
     const endpoint = this.identity.endpointFor("wss");
@@ -1518,11 +1519,8 @@ function authorizedUrl(endpoint: string, authorization: string, expected: "wss",
     throw new ThalovantConnectionError("WSS endpoint must start with ws:// or wss://.");
   }
   if (parsed.protocol === "ws:" && !allowCleartext && !isLoopbackHost(parsed.hostname)) {
-    // An IPv6 host is named without the brackets a URL puts around it, as the other SDKs do.
-    throw new ThalovantConnectionError(
-      `Refusing ws:// to ${parsed.hostname.replace(/^\[|\]$/g, "")}: the access key would travel unencrypted. ` +
-        "Use wss://, or set allowCleartext: true if you trust this network.",
-    );
+    // An IPv6 host is named without the brackets a URL puts around it.
+    throw new ThalovantCleartextRefusedError(parsed.hostname.replace(/^\[|\]$/g, ""));
   }
   parsed.searchParams.delete("authorization");
   parsed.searchParams.set("authorization", authorization);
