@@ -16,6 +16,21 @@
 | Conformance record | `contracts/conformance-results.json`, written by `npm run record-conformance` |
 | Release | merge to `main`; `.github/workflows/auto-release.yml` publishes the version in `package.json` when no tag has it |
 
+## Hub link, key storage, profile (after 0.13.18)
+
+| Fact | Value |
+| :--- | :--- |
+| `ws://` | refused with `ThalovantConnectionError` unless the host is `localhost`, in 127.0.0.0/8 or `::1`; nothing is resolved; refused before the key is added to the URL |
+| Opt-in | `allowCleartext: true` (default `false`) on `new ThalovantClient()`, `fromIdentityFile()`, `fromConfig()`, `fromEnv()`, `new HiveMindWSSTransport()` |
+| Not affected | `wss://`; HTTPS polling and MQTT already needed TLS |
+| `HubSession.run()` | keeps retrying the refusal (10 s, doubling to 120 s); `connect()` and `ask()` reject |
+| Noise key and derived keys in a web page | `sessionStorage` by default; `setNoiseKeyPersistence("session" \| "memory" \| "persistent")`, read back with `noiseKeyPersistence()` |
+| Entries | `thalovant:noise:noise_key`, `thalovant:noise:noise_psks.json` (secret); `thalovant:noise:noise_pins.json` (public, always `localStorage`) |
+| Old `localStorage` key | moved out on the first connect, unless `"persistent"` |
+| `getProfile()` | `GET /v1/users/profile`, access token; returns the answer's `data` as `AccountProfile` (`id`, `email`, `display_name`, `role`, and whatever else the API sends) |
+| Code | `authorizedUrl`, `isLoopbackHost` (`src/transport-core.ts`); `src/platform/browser.ts`; `src/control.ts` |
+| Tests | `test/cleartext-refusal.test.ts`, `test/browser-noise-storage.test.ts`, `test/account-profile.test.ts` |
+
 ## A send that waits for no answer (0.13.14)
 
 `emit`, `reply`, `sendUtterance`, `sendAction`, `sendCode`, `propagate`, `escalate`, `broadcast` on `ThalovantClient`; the same calls on `ThalovantConversation` and `HubSession` go through them.

@@ -153,6 +153,50 @@ const health = await client.checkHealth(); // rejects with the refusal on a refu
 if (!health.confirmed) console.log(health.lastError);
 ```
 
+## A hub link without TLS
+
+The access key is part of the WebSocket URL. On `ws://` anyone on the path can read it, so the
+client refuses a `ws://` hub that is not on this computer, before anything is sent. `localhost`,
+127.0.0.0/8 and `::1` are allowed; a name that only points at this computer is not. Use `wss://`.
+If the hub has none and you trust the network:
+
+```ts
+const client = new ThalovantClient(identity, { protocol: "wss", allowCleartext: true });
+```
+
+`fromIdentityFile()`, `fromConfig()` and `fromEnv()` take the same option. For a `HubSession`, pass
+it in `client`: `HubSession.forIdentity(identity, { client: { allowCleartext: true } })`.
+`HubSession.run()` does not reject on this refusal; it keeps trying. `connect()` and `ask()` reject.
+
+## In a web page: where the key is kept
+
+A hub remembers the first Noise key a connection shows it and refuses any other. In a web page that
+key now ends with the tab:
+
+- A new tab, or the same page after the tab was closed, has a new key. The hub refuses it with
+  `ThalovantClientKeyRejectedError` until the connection is paired again. Two tabs open at once
+  have two keys.
+- While the tab is open, a script running in it can still read the key. Only `"memory"` keeps it
+  out of the page's storage.
+
+`setNoiseKeyPersistence()` chooses. Call it once, before the first connect:
+
+| Setting | Kept in | Lasts |
+| :--- | :--- | :--- |
+| `"session"` (default) | `sessionStorage` | a reload, until the tab closes |
+| `"memory"` | the SDK's own memory | until the page is left or reloaded |
+| `"persistent"` | `localStorage` | until site data is cleared; any script on the origin can read it |
+
+```ts
+import { setNoiseKeyPersistence } from "@thalovant/sdk";
+
+setNoiseKeyPersistence("persistent"); // a wall panel that must stay paired
+```
+
+Versions up to 0.13.18 always used `localStorage`. The first connect moves that key out of it,
+unless you chose `"persistent"`. The hub keys a page trusts are public and stay in `localStorage`.
+Node is not affected: its key is a file only its owner can read.
+
 ## Sign in
 
 ```ts
@@ -200,6 +244,16 @@ sign-in nobody answers within `timeoutMs` rejects with
 neither https nor loopback is refused before anything is asked or opened
 (`TypeError`). Accounts with a password can still use
 `api.login(email, password)`.
+
+`getProfile()` says who is signed in:
+
+```ts
+const me = await api.getProfile();
+console.log(me.id, me.email, me.display_name, me.role); // display_name can be null
+```
+
+It returns what the API sent, unchecked. A token the API no longer takes rejects with
+`ThalovantAuthError`.
 
 ## Chat apps
 

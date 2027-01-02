@@ -224,6 +224,27 @@ export interface OperationResource {
   links: Record<string, string | null>;
 }
 
+/**
+ * The signed-in account, as {@link ThalovantControlPlane.getProfile} returns
+ * it: the profile object of `GET /v1/users/profile`, in the API's own member
+ * names, as the Python SDK's `get_profile()` returns its dict.
+ *
+ * The SDK checks none of the members. Each is what the API sent, and one it
+ * left out is `undefined`.
+ */
+export interface AccountProfile {
+  /** The account's id. */
+  id?: string;
+  /** The address the account signs in with. */
+  email?: string;
+  /** The name shown for the account. */
+  display_name?: string | null;
+  /** The account's role, as the API names it. */
+  role?: string;
+  /** Every other member the API sends, kept as it came. */
+  [member: string]: unknown;
+}
+
 export interface BootstrapIdentityResult {
   identity: ThalovantIdentity;
   hub: JsonRecord;
@@ -1774,6 +1795,25 @@ export class ThalovantControlPlane {
       }
       await sleep(Math.min(waitMs, remaining));
     }
+  }
+
+  /**
+   * The signed-in account: `id`, `email`, `display_name`, `role`.
+   *
+   * `GET /v1/users/profile`, sent with the access token. The API wraps the
+   * profile in `data`; this returns what is inside, or the answer itself when
+   * it carries no `data` object, as the Python SDK's `get_profile()` does.
+   *
+   * Rejects as every authorized read does: `ThalovantApiError` before any
+   * request when there is no access token, `ThalovantAuthError` for a token
+   * the API no longer takes (401), the API's own error with its status for
+   * any other refusal, and `ThalovantApiUnreachableError` when the API cannot
+   * be reached.
+   */
+  async getProfile(): Promise<AccountProfile> {
+    const body = await this.request("GET", "/v1/users/profile");
+    const profile = body.data;
+    return (isRecord(profile) ? { ...profile } : body) as AccountProfile;
   }
 
   listHubs(options: { limit?: number; cursor?: string; ownerId?: string } = {}): Promise<JsonRecord> {

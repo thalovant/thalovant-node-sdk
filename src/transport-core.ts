@@ -286,8 +286,10 @@ export class HiveMindHttpTransport extends EventTarget {
   protected readonly sendTimeoutMs: number;
   /**
    * Where the Noise static key and the pin file live. Undefined uses the
-   * platform default: beside the SDK config file in Node, a `localStorage`
-   * namespace in a browser.
+   * platform default: beside the SDK config file in Node, the
+   * `thalovant:noise` namespace in a browser (the key in `sessionStorage`
+   * unless `setNoiseKeyPersistence` says otherwise, the pins in
+   * `localStorage`).
    */
   private readonly noiseStateDir?: string;
   /**
@@ -1212,20 +1214,44 @@ export class HiveMindWSSTransport extends HiveMindHttpTransport {
   private readonly socketVerdicts = new WeakMap<PlatformWebSocket, SessionVerdict>();
   /** Cancels the refusal window's timer, while one is running. */
   private stopWindow?: () => void;
+  /** Whether a `ws://` endpoint on another machine may be dialled: see the constructor. */
+  private readonly allowCleartext: boolean;
 
   constructor(
     identity: ThalovantIdentity,
-    options: { userAgent?: string; pollIntervalMs?: number; sendTimeoutMs?: number; noiseStateDir?: string } = {},
+    options: {
+      userAgent?: string;
+      pollIntervalMs?: number;
+      sendTimeoutMs?: number;
+      noiseStateDir?: string;
+      /**
+       * Dial a `ws://` endpoint that is not on this computer. Off by default:
+       * the access key is in the URL's query, so without TLS anyone on the
+       * path reads it. `ws://` to `localhost`, 127.0.0.0/8 and `::1` needs no
+       * opt-in, and `wss://` is never affected. Only `true` opts in.
+       */
+      allowCleartext?: boolean;
+    } = {},
   ) {
     super(identity, options);
+    this.allowCleartext = options.allowCleartext === true;
   }
 
+  /**
+   * The URL this transport dials, the access key in its query.
+   *
+   * Throws {@link ThalovantConnectionError} for an identity with no WSS
+   * endpoint, for one that is neither `ws://` nor `wss://`, and for `ws://` to
+   * a host that is not loopback unless the transport was built with
+   * `allowCleartext: true`. The refusal is made before the key is put in the
+   * URL, and names the host only.
+   */
   get endpoint(): string {
     const endpoint = this.identity.endpointFor("wss");
     if (!endpoint) {
       throw new ThalovantConnectionError("The identity does not include a WSS endpoint.");
     }
-    return authorizedUrl(endpoint, this.authorization, "wss");
+    return authorizedUrl(endpoint, this.authorization, "wss", this.allowCleartext);
   }
 
   /**
@@ -1251,7 +1277,15 @@ export class HiveMindWSSTransport extends HiveMindHttpTransport {
     this.beginConnection();
     const epoch = this.connectionEpoch;
     const deadline = Date.now() + timeoutMs;
-    const socket = createPlatformWebSocket(this.endpoint);
+    let url: string;
+    try {
+      url = this.endpoint;
+    } catch (error) {
+      // Refused before any socket: the health says so, not "connecting".
+      if (error instanceof Error) this.failConnection(error);
+      throw error;
+    }
+    const socket = createPlatformWebSocket(url);
     this.socket = socket;
     socket.onMessage(data => {
       if (socket !== this.socket) return;
@@ -1453,10 +1487,42 @@ function stringList(value: unknown): string[] {
   return value.filter((entry): entry is string => typeof entry === "string");
 }
 
-function authorizedUrl(endpoint: string, authorization: string, expected: "wss"): string {
+/**
+ * Whether a parsed URL's host is this computer: `localhost`, an address in
+ * 127.0.0.0/8, or `::1`.
+ *
+ * `hostname` is a `URL`'s, so an IPv4 address is already dotted (`127.1`
+ * reads `127.0.0.1`) and an IPv6 one is bracketed and compressed. Nothing
+ * else counts: not `0.0.0.0`, not an IPv4-mapped `::ffff:127.0.0.1`, not
+ * `localhost.` or a name under it, and not a name that happens to resolve
+ * here -- a name is looked up after this check, by whoever answers the lookup.
+ */
+function isLoopbackHost(hostname: string): boolean {
+  const host = hostname.toLowerCase();
+  if (host === "localhost" || host === "[::1]") return true;
+  const octets = /^127\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
+  return octets !== null && octets.slice(1).every(octet => Number(octet) <= 255);
+}
+
+/**
+ * The hub's WebSocket URL with the access key in its query.
+ *
+ * `ws://` is refused for a host that is not loopback unless `allowCleartext`
+ * is set: the key would cross the network in the clear. The refusal is thrown
+ * before the key is added, and its message carries the host only -- never the
+ * key, the query, the path or any `user:password@`.
+ */
+function authorizedUrl(endpoint: string, authorization: string, expected: "wss", allowCleartext = false): string {
   const parsed = new URL(endpoint);
   if (expected === "wss" && !["ws:", "wss:"].includes(parsed.protocol)) {
     throw new ThalovantConnectionError("WSS endpoint must start with ws:// or wss://.");
+  }
+  if (parsed.protocol === "ws:" && !allowCleartext && !isLoopbackHost(parsed.hostname)) {
+    // An IPv6 host is named without the brackets a URL puts around it, as the other SDKs do.
+    throw new ThalovantConnectionError(
+      `Refusing ws:// to ${parsed.hostname.replace(/^\[|\]$/g, "")}: the access key would travel unencrypted. ` +
+        "Use wss://, or set allowCleartext: true if you trust this network.",
+    );
   }
   parsed.searchParams.delete("authorization");
   parsed.searchParams.set("authorization", authorization);

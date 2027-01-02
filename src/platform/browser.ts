@@ -9,7 +9,7 @@
  * descriptive error instead of breaking the bundle.
  */
 import { ThalovantConnectionError, ThalovantIdentityError } from "../errors.js";
-import type { PlatformWebSocket } from "./types.js";
+import type { NoiseKeyPersistence, PlatformWebSocket } from "./types.js";
 
 const AUTH_TAG_BITS = 128;
 
@@ -212,7 +212,7 @@ export const NOISE_PSK_FILENAME = "noise_psks.json";
 
 /**
  * Browsers have no config directory, so the Noise state is namespaced under a
- * single `localStorage` prefix instead.
+ * single web-storage prefix instead.
  */
 export function noiseStateDir(): string {
   return "thalovant:noise";
@@ -223,16 +223,53 @@ export function absoluteFilePath(path: string): string {
   return path;
 }
 
-/** A browser keeps every identity's Noise state in `localStorage`. */
+/** A browser keeps every identity's Noise state under one namespace. */
 export function identityNoiseStateDir(_sourcePath: string): string | undefined {
   return undefined;
 }
 
 const memoryNoiseState = new Map<string, string>();
 
-function localStore(): Storage | undefined {
+/**
+ * The Noise state that is secret: this client's static private key, and the
+ * pre-shared keys derived from the password. The hub pins (`noise_pins.json`)
+ * are public keys and stay in `localStorage` whatever the setting.
+ */
+const SECRET_NOISE_STATE: ReadonlySet<string> = new Set([NOISE_KEY_FILENAME, NOISE_PSK_FILENAME]);
+
+const NOISE_KEY_PERSISTENCE: readonly NoiseKeyPersistence[] = ["session", "memory", "persistent"];
+
+let noiseKeyPersistenceMode: NoiseKeyPersistence = "session";
+
+/**
+ * Choose where this page keeps its Noise secrets ({@link NoiseKeyPersistence}).
+ * Call it before the first connect; it applies to every client on the page.
+ *
+ * The default, `"session"`, keeps them in `sessionStorage`: out of
+ * `localStorage`, where versions before this setting left the private key
+ * readable by any script on the origin for as long as the browser kept it.
+ * `"persistent"` is that old behaviour, as an explicit choice. Whatever is
+ * chosen, the secrets are moved to that place the next time they are read and
+ * removed from the others, so an entry an older version left in
+ * `localStorage` is gone after the first connect unless `"persistent"` is set.
+ *
+ * Throws `RangeError` for any other value.
+ */
+export function setNoiseKeyPersistence(mode: NoiseKeyPersistence): void {
+  if (!NOISE_KEY_PERSISTENCE.includes(mode)) {
+    throw new RangeError('Noise key persistence must be "session", "memory" or "persistent".');
+  }
+  noiseKeyPersistenceMode = mode;
+}
+
+/** Where this page keeps its Noise secrets: see {@link setNoiseKeyPersistence}. */
+export function noiseKeyPersistence(): NoiseKeyPersistence {
+  return noiseKeyPersistenceMode;
+}
+
+function webStore(name: "localStorage" | "sessionStorage"): Storage | undefined {
   try {
-    const storage = (globalThis as { localStorage?: Storage }).localStorage;
+    const storage = (globalThis as { localStorage?: Storage; sessionStorage?: Storage })[name];
     // Touch it: a browser with site data blocked exposes the object but throws
     // on access, and a private window can throw on write.
     storage?.getItem("thalovant:noise:probe");
@@ -242,30 +279,141 @@ function localStore(): Storage | undefined {
   }
 }
 
+function localStore(): Storage | undefined {
+  return webStore("localStorage");
+}
+
+/** `storage.getItem`, with a store that fails read as holding nothing. */
+function storedItem(storage: Storage | undefined, key: string): string | undefined {
+  try {
+    return storage?.getItem(key) ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** `storage.setItem`; false when there is no store or it refused (quota, a private window). */
+function storeItem(storage: Storage | undefined, key: string, contents: string): boolean {
+  if (!storage) return false;
+  try {
+    storage.setItem(key, contents);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** `storage.removeItem`, with a store that fails left as it is. */
+function dropItem(storage: Storage | undefined, key: string): void {
+  try {
+    storage?.removeItem(key);
+  } catch {
+    // Nothing more can be done from a page; the next read tries again.
+  }
+}
+
 /**
- * Read persistent Noise state.
+ * A secret an SDK before {@link setNoiseKeyPersistence} left in
+ * `localStorage`, taken out of it: the entry is removed, and its value is
+ * returned to be kept where the setting says.
  *
- * The static key is kept in `localStorage` because a hub pins it on first
- * contact: a client that presents a new key every page load is refused, and an
- * operator has to clear the pin by hand. Where `localStorage` is unavailable
- * (a private window, or site data blocked) this falls back to memory, which
- * means the key lasts one page and a hub that has pinned this client will
- * refuse it. That is a browser storage limit, not something the SDK can work
- * around.
+ * A key that is not 64 hex digits is removed and not returned. Handing it on
+ * would end every connect with "the stored Noise key is not a 32-byte hex
+ * key", and a page has no file to restore; with nothing returned the client
+ * makes a new key, which the hub refuses until the connection is paired again.
+ */
+function takeFromLocalStorage(key: string, filename: string): string | undefined {
+  const local = localStore();
+  const left = storedItem(local, key);
+  if (left === undefined) return undefined;
+  dropItem(local, key);
+  if (filename === NOISE_KEY_FILENAME && !/^[0-9a-fA-F]{64}$/.test(left.trim())) return undefined;
+  return left;
+}
+
+/**
+ * Read one of the secrets, moving it to where the setting says when it is
+ * found somewhere else. It is only ever left in one web store.
+ */
+function readNoiseSecret(key: string, filename: string): string | undefined {
+  const session = webStore("sessionStorage");
+  if (noiseKeyPersistenceMode === "persistent") {
+    const local = localStore();
+    const kept = storedItem(local, key);
+    if (kept !== undefined) {
+      dropItem(session, key);
+      return kept;
+    }
+    // Chosen after a first connect: the key this tab already showed its hub
+    // is the one kept from now on.
+    const carried = storedItem(session, key) ?? memoryNoiseState.get(key);
+    if (carried !== undefined && storeItem(local, key, carried)) dropItem(session, key);
+    return carried;
+  }
+  const left = takeFromLocalStorage(key, filename);
+  if (noiseKeyPersistenceMode === "session") {
+    const kept = storedItem(session, key);
+    if (kept !== undefined) return kept;
+    // The key this page already used wins over one another tab left behind.
+    const carried = memoryNoiseState.get(key) ?? left;
+    if (carried !== undefined) {
+      memoryNoiseState.set(key, carried);
+      storeItem(session, key, carried);
+    }
+    return carried;
+  }
+  // "memory": nothing stays in a web store.
+  const carried = memoryNoiseState.get(key) ?? storedItem(session, key) ?? left;
+  dropItem(session, key);
+  if (carried !== undefined) memoryNoiseState.set(key, carried);
+  return carried;
+}
+
+/** Keep one of the secrets where the setting says, and nowhere else a script can look it up. */
+function writeNoiseSecret(key: string, contents: string): void {
+  memoryNoiseState.set(key, contents);
+  const local = localStore();
+  const session = webStore("sessionStorage");
+  if (noiseKeyPersistenceMode === "persistent") {
+    // Quota or a private window: the in-memory copy still serves this page.
+    if (storeItem(local, key, contents)) dropItem(session, key);
+    return;
+  }
+  dropItem(local, key);
+  if (noiseKeyPersistenceMode === "session") storeItem(session, key, contents);
+  else dropItem(session, key);
+}
+
+/**
+ * Read Noise state.
+ *
+ * The hub pins are public keys and live in `localStorage`. The static private
+ * key and the cached pre-shared keys live where {@link setNoiseKeyPersistence}
+ * says: `sessionStorage` by default, so that a reload keeps the key a hub
+ * pinned on first contact, and a closed tab ends it. An entry an earlier
+ * version left in `localStorage` is moved out of it here, on the first read.
+ *
+ * Where the chosen store is unavailable (a private window, site data blocked)
+ * this falls back to memory: the key lasts one page, and a hub that has
+ * pinned this client refuses the next one until it is paired again. That is a
+ * browser storage limit, not something the SDK can work around.
  */
 export async function readNoiseState(directory: string, filename: string): Promise<string | undefined> {
   const key = `${directory}:${filename}`;
-  return localStore()?.getItem(key) ?? memoryNoiseState.get(key) ?? undefined;
+  if (SECRET_NOISE_STATE.has(filename)) return readNoiseSecret(key, filename);
+  return storedItem(localStore(), key) ?? memoryNoiseState.get(key) ?? undefined;
 }
 
+/** Write Noise state: a secret where the setting says, the hub pins in `localStorage`. */
 export async function writeNoiseState(directory: string, filename: string, contents: string): Promise<void> {
   const key = `${directory}:${filename}`;
-  memoryNoiseState.set(key, contents);
-  try {
-    localStore()?.setItem(key, contents);
-  } catch {
-    // Quota or a private window; the in-memory copy above still serves this page.
+  if (SECRET_NOISE_STATE.has(filename)) {
+    writeNoiseSecret(key, contents);
+    return;
   }
+  memoryNoiseState.set(key, contents);
+  // Quota or a private window; the in-memory copy above still serves this page.
+  storeItem(localStore(), key, contents);
 }
 
 /** Browser transactions use noise-store's in-page queue; namespaces must not be shared across tabs. */

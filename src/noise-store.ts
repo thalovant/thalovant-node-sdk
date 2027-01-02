@@ -3,8 +3,9 @@
  * hub keys it has pinned.
  *
  * Where that state actually lives is the platform's business — files beside the
- * SDK config file in Node, `localStorage` in a browser — so this module only
- * decides *what* is stored and enforces trust on first use on top of it.
+ * SDK config file in Node, web storage in a browser (the secrets where
+ * `setNoiseKeyPersistence` says, `sessionStorage` by default) — so this module
+ * only decides *what* is stored and enforces trust on first use on top of it.
  */
 
 import { bytesToHex, hexToBytes } from "./bytes.js";
@@ -13,14 +14,20 @@ import {
   NOISE_KEY_FILENAME,
   NOISE_PINS_FILENAME,
   NOISE_PSK_FILENAME,
+  noiseKeyPersistence,
   noiseStateDir,
   randomBytes,
   readNoiseState,
+  setNoiseKeyPersistence,
   writeNoiseState,
   withNoiseStateLock,
 } from "./platform/node.js";
 
 export { NOISE_KEY_FILENAME, NOISE_PINS_FILENAME, NOISE_PSK_FILENAME, noiseStateDir };
+// Where a web page keeps this client's Noise secrets. Node accepts the call
+// and keeps its key file.
+export { noiseKeyPersistence, setNoiseKeyPersistence };
+export type { NoiseKeyPersistence } from "./platform/types.js";
 
 const KEY_LENGTH = 32;
 
@@ -44,7 +51,8 @@ function withPinLock<T>(directory: string | undefined, work: () => Promise<T>): 
  * storing one on first use.
  *
  * It has to persist: a hub pins it on first contact, so a client that
- * regenerates it looks like a different peer and is refused.
+ * regenerates it looks like a different peer and is refused. In a web page it
+ * lasts as long as `setNoiseKeyPersistence` says: the tab, by default.
  */
 export async function loadOrCreateNoiseKey(directory?: string): Promise<Uint8Array> {
   return withPinLock(directory, async () => loadOrCreateNoiseKeyLocked(directory));
