@@ -141,10 +141,21 @@ export class ThalovantClient {
       emptyReplyWaitMs?: number;
       /**
        * Where the v3 Noise static key and pin file live. Undefined uses
-       * the platform default: beside the SDK config file in Node, a
-       * `localStorage` namespace in a browser.
+       * the platform default: beside the SDK config file in Node, the
+       * `thalovant:noise` namespace in a browser (see
+       * `setNoiseKeyPersistence` for where a page keeps the key).
        */
       noiseStateDir?: string;
+      /**
+       * Let the WebSocket link use `ws://` to a hub that is not on this
+       * computer. Off by default: the access key travels in the URL, so
+       * without TLS anyone on the path reads it, and `connect()` rejects with
+       * a `ThalovantCleartextRefusedError` that names the host. `ws://` to
+       * `localhost`, 127.0.0.0/8 and `::1` needs no opt-in; `wss://`, HTTPS
+       * and MQTT are not affected, and a `transport` of your own decides for
+       * itself. Set it only on a network you trust.
+       */
+      allowCleartext?: boolean;
     } = {},
   ) {
     this.identity = identity;
@@ -152,20 +163,28 @@ export class ThalovantClient {
       options.transport ??
       transportForProtocol(identity, options.protocol ?? defaultRuntimeProtocol(identity), {
         noiseStateDir: options.noiseStateDir,
+        allowCleartext: options.allowCleartext,
       });
     this.replySettleMs = options.replySettleMs ?? 250;
     this.emptyReplyWaitMs = options.emptyReplyWaitMs ?? 5000;
   }
 
-  static async fromIdentityFile(path: string, options: { protocol?: HubProtocol; noiseStateDir?: string } = {}): Promise<ThalovantClient> {
+  /** A client for the identity file at `path`. `allowCleartext` is the constructor's: `ws://` off this computer is refused without it. */
+  static async fromIdentityFile(path: string, options: { protocol?: HubProtocol; noiseStateDir?: string; allowCleartext?: boolean } = {}): Promise<ThalovantClient> {
     return new ThalovantClient(await ThalovantIdentity.fromFile(path), options);
   }
 
-  static async fromConfig(options: { path?: string; profile?: string; protocol?: HubProtocol; noiseStateDir?: string } = {}): Promise<ThalovantClient> {
-    return new ThalovantClient(await ThalovantIdentity.fromConfig(options), { protocol: options.protocol, noiseStateDir: options.noiseStateDir });
+  /** A client for a profile of the SDK config file. `allowCleartext` is the constructor's: `ws://` off this computer is refused without it. */
+  static async fromConfig(options: { path?: string; profile?: string; protocol?: HubProtocol; noiseStateDir?: string; allowCleartext?: boolean } = {}): Promise<ThalovantClient> {
+    return new ThalovantClient(await ThalovantIdentity.fromConfig(options), {
+      protocol: options.protocol,
+      noiseStateDir: options.noiseStateDir,
+      allowCleartext: options.allowCleartext,
+    });
   }
 
-  static fromEnv(options: { protocol?: HubProtocol; noiseStateDir?: string } = {}): ThalovantClient {
+  /** A client for the identity in the environment. `allowCleartext` is the constructor's: `ws://` off this computer is refused without it. */
+  static fromEnv(options: { protocol?: HubProtocol; noiseStateDir?: string; allowCleartext?: boolean } = {}): ThalovantClient {
     return new ThalovantClient(ThalovantIdentity.fromEnv(), options);
   }
 
@@ -1556,7 +1575,7 @@ function defaultRuntimeProtocol(identity: ThalovantIdentity): HubProtocol {
 function transportForProtocol(
   identity: ThalovantIdentity,
   protocol: HubProtocol,
-  options: { noiseStateDir?: string } = {},
+  options: { noiseStateDir?: string; allowCleartext?: boolean } = {},
 ): HiveMindRuntimeTransport {
   if (protocol === "https") {
     return new HiveMindHttpTransport(identity, { noiseStateDir: options.noiseStateDir });
@@ -1565,7 +1584,10 @@ function transportForProtocol(
     if (!identity.endpointFor("wss")) {
       throw new ThalovantUnsupportedProtocolError("WSS is enabled, but the identity does not include a WSS endpoint.");
     }
-    return new HiveMindWSSTransport(identity, { noiseStateDir: options.noiseStateDir });
+    return new HiveMindWSSTransport(identity, {
+      noiseStateDir: options.noiseStateDir,
+      allowCleartext: options.allowCleartext,
+    });
   }
   if (protocol === "mqtt") {
     if (!identity.mqtt) {

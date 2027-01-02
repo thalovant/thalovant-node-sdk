@@ -1,5 +1,42 @@
 # Maintenance report
 
+## 2027-01-01 - `HubSession.run()` stops on a refused `ws://` address
+
+Why: the change below left `run()` retrying the refusal for ever, silently. The address is configuration: no retry changes it. The Python, .NET and Swift SDKs stop on it too.
+
+Changed: `src/errors.ts` (`ThalovantCleartextRefusedError`, with `host`), `src/transport-core.ts` (throws it), `src/session.ts` (`keepLink` rethrows it before the supervisor is asked, and does not wait out a retry an earlier refused dial left), `src/question.ts` (`worthWaitingFor`), four new tests in `test/cleartext-refusal.test.ts`, the notes, and the sha256 of these files in `contracts/sdk-parity.json`.
+
+Not changed: how any other error is retried, `src/link-keeping.ts`, the shared vectors.
+
+Verification: only the parity checker ran; it compares hashes. Not run: the build and every test, the new ones included. CI is the first run.
+
+Transparency Report: AI model Claude Fable 5.2 and Claude Opus 5.6 (Claude Code). Actions: wrote the change, the tests and these notes, at the owner's request. Oversight: reviewed through the pull request.
+
+## 2027-01-01 - No `ws://` to another machine, no lasting key in a web page; `getProfile()`
+
+Why: a security and parity review found that the WebSocket link sent the access key over `ws://` to any host, that a web page kept its Noise private key in `localStorage`, and that the Python SDK's `get_profile` had no counterpart here.
+
+Caveats first: nothing was compiled, type-checked or tested, so the code and its tests are unproven until CI runs. Two defaults break existing setups on purpose: a `ws://` hub on another machine is refused, and a web page has to pair again once its tab was closed. The release workflow would publish this as a patch version; whether two changed defaults fit a patch is the reviewer's decision.
+
+Changed:
+
+- `src/transport-core.ts`, `src/client.ts`: `allowCleartext`, the loopback rule, the refusal. A refused endpoint now leaves the transport's health at `error` with the reason; it stayed at `connecting`.
+- `src/platform/browser.ts`, `node.ts`, `types.ts`, `src/noise-store.ts`: `setNoiseKeyPersistence`, `noiseKeyPersistence`, `NoiseKeyPersistence`, and the move out of `localStorage`.
+- `src/control.ts`: `getProfile`, `AccountProfile`.
+- `test/cleartext-refusal.test.ts` (10 tests then), `test/browser-noise-storage.test.ts` (12), `test/account-profile.test.ts` (5), all new.
+- `contracts/sdk-parity.json`: new sha256 of the changed files wherever they are evidence; the three test files recorded under `runtime`, `identity` and `control`, with a sentence each. No reference digest added: the Python SDK's own change is recorded when it is published.
+- `README.md`, `CHANGELOG.md`, `QUICK_FACTS.md`, `FAQ.md`, `AUDIT.md`, `SUGGESTIONS.md`.
+
+Not changed: the version, the dependencies, what Node keeps on disk.
+
+Verification:
+
+- Run: `check-sdk-parity.py --consumer thalovant-node-sdk` with the Python SDK at `c2bbc97`. It compares hashes and says nothing about whether the tests pass. The contract asks for the suites to run before evidence is refreshed; here they did not, so CI has to make up for it before the merge.
+- Not run: `npm ci`, `npm run build`, `npm test`, `npm pack --dry-run`, a real browser, a real hub.
+- Read, not run: every existing test that opens a `ws://` link does so on loopback, so none should meet the refusal.
+
+Transparency Report: AI model Claude Fable 5.2 and Claude Opus 5.6 (Claude Code). Actions: wrote the change, the tests and these notes, at the owner's request. Oversight: reviewed through the pull request.
+
 ## 2027-01-01 - Trusted publishing is the only way to publish
 
 Why: the publish workflow still had a path that publishes with a stored token (security review of 2027-01-01, finding 9). The secret `NPM_TOKEN` was deleted on 2026-12-31; a release only worked because the missing secret read as empty and npm then used trusted publishing. The day someone stores a token again "to unblock a release", every build script in the job could read it.

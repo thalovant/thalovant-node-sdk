@@ -1,5 +1,11 @@
 # Suggestions
 
+## A browser key that no script can read
+
+- **Problem:** the Noise handshake needs the raw private key (`src/noise.ts`), so a page has to keep it where a script can reach it.
+- **Proposal:** a browser-only static key made with WebCrypto X25519, `extractable: false`, kept in IndexedDB, with the two static-key steps of the handshake made asynchronous. Fall back to the present storage where a browser has no X25519. Pages could then stay paired without `"persistent"`.
+- **Impact:** medium; the handshake code and one more re-pairing for existing pages.
+
 ## Shared intercom vectors
 
 - **Problem:** `intercom` has no conformance vectors; the text rule (NFC, 1-280, `<` `>`, control/bidi/format characters, lone surrogates), the do-not-disturb rule (valid IANA zone, `start != end`) and the problem-code to error-kind mapping are proved by each SDK's own tests, against five different Unicode and timezone databases.

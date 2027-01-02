@@ -1,5 +1,33 @@
 # Audit
 
+## 2027-01-01 - Fixed: the access key on `ws://`, the Noise key in `localStorage`; `getProfile()` was missing
+
+Nothing in this entry was compiled or run: this change was written on a machine that may not build. The tests named below have never run.
+
+Found, on `main` at `a149e7b`:
+
+- **The access key on a cleartext link.** `authorizedUrl` (`src/transport-core.ts:1456-1464`) took `ws://` for any host and put the access key in the URL query (line 1462); `connectWss` dialled it (line 1254). HTTPS polling (`baseUrl`) and MQTT already refused a link without TLS.
+- **The private key in `localStorage`.** `writeNoiseState` (`src/platform/browser.ts:265`) kept the Noise private key, and the keys derived from the password, where any script on the page's origin could read them for as long as the browser kept them.
+- **No `getProfile()`.** The Python SDK has `get_profile` (`src/thalovant/control.py:1376` and `:3624`).
+
+Fixed:
+
+- `authorizedUrl` (`src/transport-core.ts:1516`) refuses `ws://` unless the host is loopback (`isLoopbackHost`, line 1501) or `allowCleartext` is `true`, before the key is added and before any socket. The error is `ThalovantCleartextRefusedError` (`src/errors.ts`) and names the host only. Tests: `test/cleartext-refusal.test.ts`.
+- `HubSession.run()` stops on that refusal at once (`keepLink`, `src/session.ts`) and does not wait out a retry an earlier refused dial left; a question does not wait for the link (`worthWaitingFor`, `src/question.ts`). The first version of this change retried it for ever. The supervisor and the shared link-keeping vectors are as they were. Same tests.
+- The secrets live in `sessionStorage`, in memory or in `localStorage`, as `setNoiseKeyPersistence` says (`src/platform/browser.ts:258`); `sessionStorage` is the default. An older entry is moved out of `localStorage` when it is first read. Tests: `test/browser-noise-storage.test.ts`.
+- `ThalovantControlPlane.getProfile()` and `AccountProfile` (`src/control.ts`). Tests: `test/account-profile.test.ts`.
+
+Why not a key no script can read: the handshake computes with the raw private key (`x25519.getSharedSecret`, `src/noise.ts:626`), and a non-extractable WebCrypto key never gives those bytes. It would need an asynchronous handshake on WebCrypto's X25519, which older browsers do not have. See `SUGGESTIONS.md`.
+
+Still open:
+
+- **A script in an open tab can read the key** from `sessionStorage`. What is gone is the copy that stayed after the tab. `"memory"` keeps it out of storage; no setting protects a page that runs hostile code.
+- **Tabs do not share a key any more.** With the default, two tabs with one identity show the hub two keys, and it refuses the second. `"persistent"` restores the shared key.
+- **The old entry goes only on a connect.** A page that loads the SDK and never connects, or that stops using a `noiseStateDir` of its own, leaves it in `localStorage`.
+- **A session only warmed in the background does not report a refused address.** `warm()` and `probe()` swallow every error, this one included, and dial again on the retry ladder when the host calls them. No socket is opened. `run()` and `ask()` reject with it.
+- **Loopback, compared with the Go SDK.** An IPv4-mapped `::ffff:127.0.0.1` is refused here and allowed there. `127.1` and `2130706433` are allowed here, because `URL` turns them into `127.0.0.1` before the check and that is what is dialled; there they are refused. Read, not run.
+- **`localhost` is trusted by name.** A machine whose `localhost` points elsewhere sends the key there.
+
 ## 2026-12-26 - Fixed on Node: a hub that is gone without a word kept its link
 
 A hub that lost its power, or a router that forgot the connection, was found out when a question went unanswered. On Node the WebSocket link now pings after 20 seconds of silence and ends when nothing comes back within 10 (`keepAsking`, [`src/platform/node.ts`](src/platform/node.ts); [`test/ping.test.ts`](test/ping.test.ts)). Known limits:

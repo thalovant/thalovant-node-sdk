@@ -23,7 +23,7 @@ import WebSocket from "ws";
 import { parse as parseYaml } from "yaml";
 
 import { ThalovantIdentityError } from "../errors.js";
-import type { PlatformWebSocket } from "./types.js";
+import type { NoiseKeyPersistence, PlatformWebSocket } from "./types.js";
 
 const AUTH_TAG_SIZE = 16;
 /**
@@ -383,6 +383,24 @@ export const NOISE_PSK_FILENAME = "noise_psks.json";
 
 export function noiseStateDir(): string {
   return dirname(defaultConfigPath("config.yaml"));
+}
+
+/**
+ * A setting for web pages ({@link NoiseKeyPersistence}), accepted here so that
+ * code shared with a page can call it. It changes nothing in Node: the key is
+ * a file only its owner can read (mode 0600) in the Noise state folder.
+ *
+ * Throws `RangeError` for a value a page would refuse too.
+ */
+export function setNoiseKeyPersistence(mode: NoiseKeyPersistence): void {
+  if (mode !== "session" && mode !== "memory" && mode !== "persistent") {
+    throw new RangeError('Noise key persistence must be "session", "memory" or "persistent".');
+  }
+}
+
+/** Always `"persistent"` in Node, whatever {@link setNoiseKeyPersistence} was given. */
+export function noiseKeyPersistence(): NoiseKeyPersistence {
+  return "persistent";
 }
 
 /** A file's absolute path, for `ThalovantIdentity.sourcePath`. */

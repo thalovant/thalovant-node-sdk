@@ -10,6 +10,7 @@
  * Internal: none of this is exported from the package.
  */
 import {
+  ThalovantCleartextRefusedError,
   ThalovantConnectionError,
   ThalovantHubKeyChangedError,
   ThalovantHubRefusedError,
@@ -110,11 +111,12 @@ export function isGivenUp(client: object): boolean {
   return givenUp.has(client);
 }
 
-/** Whether `error` is a link that may come back. A refusal, or another key, is not. */
+/** Whether `error` is a link that may come back. A refusal, another key, or an address the SDK will not dial, is not. */
 export function worthWaitingFor(error: unknown): boolean {
   return error instanceof ThalovantConnectionError
     && !(error instanceof ThalovantHubRefusedError)
-    && !(error instanceof ThalovantHubKeyChangedError);
+    && !(error instanceof ThalovantHubKeyChangedError)
+    && !(error instanceof ThalovantCleartextRefusedError);
 }
 
 /** One question's wait, opened by its first failure. Times are `performance.now()` ms. */
