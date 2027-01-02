@@ -1,5 +1,21 @@
 # Maintenance report
 
+## 2027-01-02 - Python reference 8fffb9096b07 recorded, no code change
+
+Why: thalovant-python-sdk #145 refuses a redirect of a hub request on a session the caller passes in as well, so its reference moved from `9204bba5f275` to `8fffb9096b07`. The Python release waits until every SDK has recorded it. Nothing is needed here: this SDK already refuses a redirect wherever a request carries the access key or a token.
+
+Limits first: a `fetch` the caller gives decides itself whether it honours `redirect: "error"`. No test here answers a WebSocket upgrade or a polling request with a redirect; `test/control-security.test.ts` covers the account API.
+
+Checked at `main` a3955c08:
+
+- Account API, sign-in and device login: one sender, `send` in `src/control.ts` (line 3252), asks for `redirect: "error"` on every request (line 3260), with the global `fetch` and with the `fetch` the caller gives.
+- Hub link over HTTPS polling: `httpRequest` in `src/transport-core.ts` (line 661) asks for `redirect: "error"` (line 662). The caller cannot supply a client there.
+- Hub link over WebSocket: `src/platform/node.ts` (line 93) opens the `ws` socket without options, and `ws` follows no redirect unless asked; a browser's WebSocket (`src/platform/browser.ts`, line 106) follows none. The caller cannot supply a socket.
+
+Changed: `contracts/sdk-parity.json`, `QUICK_FACTS.md`. Verification: the sha256 of every evidence file was compared with the manifest, all equal. Not run: the parity checker, the build, the tests.
+
+Transparency Report: AI model Claude Fable 5.2 (Claude Code). Actions: read the request paths, recorded the reference, wrote these notes. Oversight: task set by the owner; reviewed through the pull request.
+
 ## 2027-01-01 - `HubSession.run()` stops on a refused `ws://` address
 
 Why: the change below left `run()` retrying the refusal for ever, silently. The address is configuration: no retry changes it. The Python, .NET and Swift SDKs stop on it too.
